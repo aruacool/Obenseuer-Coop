@@ -19,6 +19,10 @@ internal static class GuestSplice
     private const int MaxReportedIds = 8;
     private const int MaxProfileBytes = 8 * 1024 * 1024;
     private const int MaxProfileEntries = 64;
+    private const int MaxRepairs = 256;
+
+    // What the last Splice copied out of the removed entries, for the log; null when nothing was copied.
+    public static string LastRepair { get; private set; }
 
     public static HashSet<string> RemoveSet()
     {
@@ -87,6 +91,8 @@ internal static class GuestSplice
             if (guid != null && removeGuids.Contains(guid)) removed.Add(i);
         }
         removedCount = removed.Count;
+        LastRepair = null;
+        if (!Repair(entries, removed, owner, out error)) return false;
         List<string> dangling = new List<string>();
         for (int i = 0; i < entries.Count; i++)
         {
@@ -467,7 +473,7 @@ internal static class GuestSplice
         byte[] result;
         string error;
         List<long> values;
-        bool ok = !Splice(input, removeInventory, out result, out error) && error != null;
+        bool ok = Splice(input, removeInventory, out result, out error) && error == null && EntryCount(result) == 2 && LastRepair != null && IdPairs(result, out error);
         ok = ok && Splice(input, removeTask, out result, out error) && error == null && EntryCount(result) == 2;
         ok = ok && Splice(input, removeNone, out result, out error) && EntryCount(result) == 3;
         ok = ok && Splice(input, removeBoth, out result, out error) && EntryCount(result) == 1;
@@ -646,6 +652,150 @@ internal static class GuestSplice
             List<fsData> list = node.AsList;
             for (int i = 0; i < list.Count; i++) CollectDangling(list[i], owner, removed, dangling);
         }
+    }
+
+    // The game's serializer writes an object it meets twice in full once, with an $id, and as a $ref after that.
+    // A quest tracker holding an item from the host's inventory therefore points into the host's Inventory entry,
+    // which the guest drops. The first such $ref in the kept entries is turned into its own copy of the object
+    // (keeping its $id), so later references to it still resolve and the guest load goes on.
+    private static bool Repair(List<fsData> entries, HashSet<int> removed, Dictionary<string, int> owner, out string error)
+    {
+        error = null;
+        if (removed.Count == 0) return true;
+        Dictionary<string, int> copies = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int pass = 0; ; pass++)
+        {
+            fsData node = null;
+            int at = -1;
+            for (int i = 0; i < entries.Count && node == null; i++)
+            {
+                if (removed.Contains(i)) continue;
+                node = FirstDangling(entries[i], owner, removed);
+                at = i;
+            }
+            if (node == null) break;
+            if (pass >= MaxRepairs)
+            {
+                error = "more than " + MaxRepairs + " objects of the player entries are shared with the world";
+                return false;
+            }
+            string id = ReferenceId(node.AsDictionary);
+            int from = owner[id];
+            fsData source = FindId(entries[from], id);
+            if (source == null)
+            {
+                error = "the shared object " + id + " was not found in " + (EntryGuid(entries[from]) ?? "its entry");
+                return false;
+            }
+            Dictionary<string, fsData> target = node.AsDictionary;
+            target.Clear();
+            foreach (KeyValuePair<string, fsData> pair in Copy(source).AsDictionary) target[pair.Key] = pair.Value;
+            Reown(node, at, owner);
+            string what = (EntryGuid(entries[from]) ?? "?") + " -> " + (EntryGuid(entries[at]) ?? "?");
+            int seen;
+            copies.TryGetValue(what, out seen);
+            copies[what] = seen + 1;
+        }
+        if (copies.Count == 0) return true;
+        StringBuilder text = new StringBuilder();
+        foreach (KeyValuePair<string, int> pair in copies)
+        {
+            if (text.Length > 0) text.Append(", ");
+            text.Append(pair.Value).Append(" from ").Append(pair.Key);
+        }
+        LastRepair = text.ToString();
+        return true;
+    }
+
+    private static fsData FirstDangling(fsData node, Dictionary<string, int> owner, HashSet<int> removed)
+    {
+        if (node == null) return null;
+        if (node.IsDictionary)
+        {
+            Dictionary<string, fsData> dictionary = node.AsDictionary;
+            string reference = ReferenceId(dictionary);
+            if (reference != null)
+            {
+                int target;
+                return owner.TryGetValue(reference, out target) && removed.Contains(target) ? node : null;
+            }
+            foreach (KeyValuePair<string, fsData> pair in dictionary)
+            {
+                fsData found = FirstDangling(pair.Value, owner, removed);
+                if (found != null) return found;
+            }
+            return null;
+        }
+        if (!node.IsList) return null;
+        List<fsData> list = node.AsList;
+        for (int i = 0; i < list.Count; i++)
+        {
+            fsData found = FirstDangling(list[i], owner, removed);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static fsData FindId(fsData node, string id)
+    {
+        if (node == null) return null;
+        if (node.IsDictionary)
+        {
+            Dictionary<string, fsData> dictionary = node.AsDictionary;
+            fsData value;
+            if (dictionary.TryGetValue(SpliceIds.IdKey, out value) && value != null && value.IsString && value.AsString == id) return node;
+            if (ReferenceId(dictionary) != null) return null;
+            foreach (KeyValuePair<string, fsData> pair in dictionary)
+            {
+                fsData found = FindId(pair.Value, id);
+                if (found != null) return found;
+            }
+            return null;
+        }
+        if (!node.IsList) return null;
+        List<fsData> list = node.AsList;
+        for (int i = 0; i < list.Count; i++)
+        {
+            fsData found = FindId(list[i], id);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static fsData Copy(fsData node)
+    {
+        if (node == null) return null;
+        if (node.IsDictionary)
+        {
+            Dictionary<string, fsData> copy = new Dictionary<string, fsData>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, fsData> pair in node.AsDictionary) copy[pair.Key] = Copy(pair.Value);
+            return new fsData(copy);
+        }
+        if (node.IsList)
+        {
+            List<fsData> list = node.AsList;
+            List<fsData> copy = new List<fsData>(list.Count);
+            for (int i = 0; i < list.Count; i++) copy.Add(Copy(list[i]));
+            return new fsData(copy);
+        }
+        return node;
+    }
+
+    private static void Reown(fsData node, int entry, Dictionary<string, int> owner)
+    {
+        if (node == null) return;
+        if (node.IsDictionary)
+        {
+            Dictionary<string, fsData> dictionary = node.AsDictionary;
+            fsData id;
+            if (dictionary.TryGetValue(SpliceIds.IdKey, out id) && id != null && id.IsString && !string.IsNullOrEmpty(id.AsString)) owner[id.AsString] = entry;
+            if (ReferenceId(dictionary) != null) return;
+            foreach (KeyValuePair<string, fsData> pair in dictionary) Reown(pair.Value, entry, owner);
+            return;
+        }
+        if (!node.IsList) return;
+        List<fsData> list = node.AsList;
+        for (int i = 0; i < list.Count; i++) Reown(list[i], entry, owner);
     }
 
     private static string ReferenceId(Dictionary<string, fsData> dictionary)

@@ -35,6 +35,7 @@ internal static partial class GuestWorld
         int removedCount;
         int profileCount;
         if (!GuestSplice.Splice(ticket.Files[WorldShip.GlobalsFile], GuestSplice.RemoveSet(), profile, out globals, out error, out hostCount, out removedCount, out profileCount)) return false;
+        if (GuestSplice.LastRepair != null) CoopLog.Log.Info("coop: world objects shared with the host's player entries were given their own copy (" + GuestSplice.LastRepair + "), for example a quest item the host carries");
         int expected = hostCount - removedCount + profileCount;
         if (profile == null)
         {
