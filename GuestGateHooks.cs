@@ -39,7 +39,7 @@ internal static class GuestGateHooks
 
         Entry(typeof(Phone), "Interact", Type.EmptyTypes, "PhonePrefix"),
         Entry(typeof(Mailbox), "Interact", Type.EmptyTypes, "MailPrefix"),
-        Entry(typeof(Bank), "EnterBank", Type.EmptyTypes, "BankPrefix"),
+        Entry(typeof(Bank), "EnterBank", Type.EmptyTypes, "BankEnterPrefix"),
 
         Entry(typeof(TaskController), "EditTask", new[] { typeof(TaskInfo), typeof(TaskObjective), typeof(ObjectiveStatus), typeof(bool), typeof(bool), typeof(CurrentTaskStatus), typeof(bool), typeof(bool), typeof(bool) }, "QuestEditPrefix"),
         Entry(typeof(TaskController), "EditTaskStatus", new[] { typeof(TaskInfo), typeof(CurrentTaskStatus) }, "QuestTaskStatusPrefix"),
@@ -256,9 +256,28 @@ internal static class GuestGateHooks
         return Pass(GuestGate.KindMail, false);
     }
 
-    public static bool BankPrefix()
+    // Guests may enter a bank that has a currency exchange; BankHooks forces the panel to exchange
+    // only and refuses accounts and loans. A deposit-only bank stays closed to guests.
+    public static bool BankEnterPrefix(Bank __instance)
     {
-        return Pass(GuestGate.KindBank, false);
+        bool host = false;
+        try
+        {
+            host = !GuestSession.InHostWorld;
+            if (host)
+            {
+                HostPass(GuestGate.KindBank);
+                return true;
+            }
+            if (!BankHooks.BlocksGuestEntry(__instance)) return true;
+            GuestGate.Notice(GuestGate.KindBank, BankHooks.Blocked);
+            return false;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GuestGateHooks.BankEnter", e);
+            return host;
+        }
     }
 
     public static bool QuestEditPrefix(TaskInfo task, TaskObjective objective, ObjectiveStatus newObjectiveStatus, bool optional, bool createNewTask, CurrentTaskStatus newTaskStatus, bool objectiveHasToExist, bool taskHasToBeActive, bool renovation, ref bool __result)

@@ -72,6 +72,7 @@ public class Plugin : BaseUnityPlugin
         GuestSaveHooks.Install();
         GuestGateHooks.Install();
         if (!RecyclerHooks.Install()) CoopLog.Log.Error("the recycler hooks did not install, a guest's leftover recycler credit is not paid out on close");
+        if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
         if (!DeveloperConsoleHooks.Install()) CoopLog.Log.Error("the developer console guard did not install, a guest can still run console commands");
         if (!MenuLoadHooks.Install()) CoopLog.Log.Error("the menu load guard did not install, a guest can still load a save from the menu");
         DialogueProbe.Install();
