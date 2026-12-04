@@ -26,7 +26,7 @@ internal static partial class Session
     private static bool hostSavesOff;
     private static string hostScene = "";
     private static string hostBuild = "";
-    private static float hostSeenAt = -1000f;
+    private static float hostSeenAt = StallClock.NeverSeen;
     private static string sentHost = "";
     private static float nextHostSend;
     private static string notice = "";
@@ -55,6 +55,7 @@ internal static partial class Session
 
     public static void Tick()
     {
+        SkipStall();
         MenuTick();
         ReleaseOnMenu();
         AutoJoinTick();

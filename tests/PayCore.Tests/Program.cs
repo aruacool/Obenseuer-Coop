@@ -20,6 +20,7 @@ internal static class Program
         Run("Ledger_Begin_KeepsContext", Ledger_Begin_KeepsContext);
         Run("Background_ForcedInLobby_RestoredAfter", Background_ForcedInLobby_RestoredAfter);
         Run("Background_AlreadyOn_LeftAlone", Background_AlreadyOn_LeftAlone);
+        Run("Stall_NotCountedAsHostSilence", Stall_NotCountedAsHostSilence);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -171,5 +172,14 @@ internal static class Program
         BackgroundPolicy policy = new BackgroundPolicy();
         Check(policy.Next(true, true) == null, "touched a setting that was already on");
         Check(policy.Next(false, true) == null, "changed on leaving although it was on before");
+    }
+    // A game that stood still for 22 s (paused while not in front, or a hitch) heard nothing in that time;
+    // that is not the host going quiet, so the host's last packet moves forward by the stall.
+    private static void Stall_NotCountedAsHostSilence()
+    {
+        Check(StallClock.Shift(100f, 108f, 130f) == 122f, "a 22 s stall was counted as host silence: " + StallClock.Shift(100f, 108f, 130f));
+        Check(StallClock.Shift(100f, 108f, 108.5f) == 100f, "a normal frame moved the host's last packet");
+        Check(StallClock.Shift(-1000f, 108f, 130f) == -1000f, "a host never heard from was marked as heard");
+        Check(StallClock.Shift(100f, -1f, 130f) == 100f, "the first tick was treated as a stall");
     }
 }

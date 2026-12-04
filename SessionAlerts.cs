@@ -12,6 +12,7 @@ internal static partial class Session
     private static float hostLeftAt;
     private static bool connectionLostShown;
     private static bool leftDeliberately;
+    private static float lastTickAt = -1f;
 
     internal static bool LeftDeliberately
     {
@@ -113,6 +114,18 @@ internal static partial class Session
         if (hostLeft) return;
         hostLeft = true;
         hostLeftAt = Time.unscaledTime;
+    }
+
+    private static void SkipStall()
+    {
+        float now = Time.unscaledTime;
+        float shifted = StallClock.Shift(hostSeenAt, lastTickAt, now);
+        if (shifted != hostSeenAt && IsGuest)
+        {
+            CoopLog.Log.Info("coop: this game stood still for " + (now - lastTickAt).ToString("0.0") + " s, that time is not counted as the host being silent");
+        }
+        hostSeenAt = shifted;
+        lastTickAt = now;
     }
 
     private static void ConnectionTick()

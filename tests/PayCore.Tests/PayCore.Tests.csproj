@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="../../PayCore.cs" />
     <Compile Include="../../BackgroundPolicy.cs" />
+    <Compile Include="../../StallClock.cs" />
   </ItemGroup>
 </Project>

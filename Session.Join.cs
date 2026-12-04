@@ -161,7 +161,7 @@ internal static partial class Session
         ClearHostReload();
         hostInWorld = false;
         hostSavesOff = false;
-        hostSeenAt = -1000f;
+        hostSeenAt = StallClock.NeverSeen;
         sentHost = "";
         worldReceived = false;
         ClearWorldId();
