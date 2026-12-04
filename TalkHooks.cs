@@ -82,6 +82,7 @@ internal static class TalkHooks
             string npc = TalkWire.NpcKey(__instance);
             if (npc == null) return;
             Remember(__instance, npc);
+            GroupTalkClient.Started(npc);
             if (GuestSession.InHostWorld) TalkGuest.Started(npc);
             else TalkHost.HostStarted(npc);
         }
@@ -98,6 +99,7 @@ internal static class TalkHooks
             string npc = Recall(__instance);
             if (npc == null) npc = TalkWire.NpcKey(__instance);
             if (npc == null) return;
+            GroupTalkClient.Ended(npc);
             if (GuestSession.InHostWorld) TalkGuest.Ended(npc);
             else TalkHost.HostEnded(npc);
         }

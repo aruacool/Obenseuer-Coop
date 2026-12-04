@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.7";
+    public const string LobbyVersion = "0.12.2-dtail.8";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -74,6 +74,7 @@ public class Plugin : BaseUnityPlugin
         if (!RecyclerHooks.Install()) CoopLog.Log.Error("the recycler hooks did not install, a guest's leftover recycler credit is not paid out on close");
         if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
         if (!JournalSync.Install()) CoopLog.Log.Error("the note and recipe hooks did not install, notes and recipes stay with the player who got them");
+        if (!GroupTalkHooks.Install()) CoopLog.Log.Error("the group talk hooks did not install, quest talks are not mirrored to the other players");
         if (!TradeHooks.Install()) CoopLog.Log.Error("the trade counter hooks did not install, trade counters are not shared and a guest's counter stays their own");
         if (!NoPauseHooks.Install()) CoopLog.Log.Error("the pause hooks did not install, the ESC menu still stops time in co-op");
         if (!ShopLocal.Install()) CoopLog.Log.Error("the shop hooks did not install, a guest cannot pick up market checkout goods and shop purchases reach the host only with the next periodic save");
@@ -163,6 +164,7 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(ItemWire.Channel, OnItem)) CoopLog.Log.Error("channel " + ItemWire.Channel + " is owned by another mod, floor item sync is off");
         if (!Session.Register(TrainWire.Channel, OnTrain)) CoopLog.Log.Error("channel " + TrainWire.Channel + " is owned by another mod, train sync is off");
         if (ElevatorHooks.Ready && !Session.Register(ElevatorWire.Channel, OnElevator)) CoopLog.Log.Error("channel " + ElevatorWire.Channel + " is owned by another mod, elevator sync is off");
+        if (!Session.Register(GroupTalkWire.Channel, OnGroupTalk)) CoopLog.Log.Error("channel " + GroupTalkWire.Channel + " is owned by another mod, group quest talks are off");
         if (!Session.Register(TalkWire.Channel, OnTalk)) CoopLog.Log.Error("channel " + TalkWire.Channel + " is owned by another mod, guest talks are off");
         if (!Session.Register(SlotWire.Channel, OnSlot)) CoopLog.Log.Error("channel " + SlotWire.Channel + " is owned by another mod, slot machine sync is off");
         if (!Session.Register(SaunaWire.Channel, OnSauna)) CoopLog.Log.Error("channel " + SaunaWire.Channel + " is owned by another mod, sauna sync is off");
@@ -210,6 +212,8 @@ public class Plugin : BaseUnityPlugin
             TimeSpeed.OnSceneChanged();
             TalkHost.OnSceneChanged();
             TalkGuest.OnSceneChanged();
+            GroupTalkClient.OnSceneChanged();
+            QuestTalkScan.Reset();
             PrisonLocal.OnSceneChanged();
             ItemHost.ForgetDrops();
         };
@@ -235,6 +239,8 @@ public class Plugin : BaseUnityPlugin
             BackgroundRun.Tick();
             OwnBody.Tick();
             JournalSync.Tick();
+            GroupTalkHost.Tick();
+            GroupTalkClient.Tick();
             CoopDebug.Tick();
             Shared.Tick();
             Publish();
@@ -355,6 +361,8 @@ public class Plugin : BaseUnityPlugin
             Shared.Reset();
             TalkHost.Reset();
             TalkGuest.Reset();
+            GroupTalkHost.Reset();
+            GroupTalkClient.Reset();
             SlotRound.Reset();
             SlotHost.Reset();
             SlotGuest.Reset();
@@ -436,6 +444,18 @@ public class Plugin : BaseUnityPlugin
         }
         if (FreeRoam.IAmAuthority) ContainerHost.Handle(from, msg);
         else if (from == FreeRoam.Authority) ContainerGuest.Handle(from, msg);
+    }
+
+    private static void OnGroupTalk(ulong from, string text)
+    {
+        GroupTalkMsg msg;
+        if (!GroupTalkWire.TryParse(text, out msg))
+        {
+            CoopLog.Once("Plugin.grouptalk", "dropped an invalid group talk message from " + from);
+            return;
+        }
+        if (Session.IsHost) GroupTalkHost.Handle(from, msg);
+        else GroupTalkClient.Handle(from, msg);
     }
 
     private static void OnTalk(ulong from, string text)

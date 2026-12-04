@@ -192,6 +192,7 @@ internal static class GuestGateHooks
 
     public static bool DialoguePrefix(InteractableTalk __instance)
     {
+        if (!GroupTalkClient.Gate(__instance)) return false;
         if (!GuestSession.InHostWorld) return Pass(GuestGate.KindDialogue, false);
         try
         {
@@ -297,7 +298,7 @@ internal static class GuestGateHooks
             if (QuestWaiting()) return false;
             if (QuestGuest.Forwarding)
             {
-                if (QuestGuest.HasState && QuestStart.EditStarts(task, createNewTask, newTaskStatus, taskHasToBeActive))
+                if (QuestGuest.HasState && !GroupTalkClient.StarterMayStart && QuestStart.EditStarts(task, createNewTask, newTaskStatus, taskHasToBeActive))
                 {
                     QuestStart.Refuse(task == null ? null : task.Id, task == null ? null : task.title);
                     return false;
@@ -332,7 +333,7 @@ internal static class GuestGateHooks
             if (QuestWaiting()) return false;
             if (QuestGuest.Forwarding)
             {
-                if (QuestGuest.HasState && QuestStart.StatusStarts(task, status))
+                if (QuestGuest.HasState && !GroupTalkClient.StarterMayStart && QuestStart.StatusStarts(task, status))
                 {
                     QuestStart.Refuse(task == null ? null : task.Id, task == null ? null : task.title);
                     return false;
@@ -366,7 +367,7 @@ internal static class GuestGateHooks
             string id = task == null || task.task == null ? null : task.Id;
             if (QuestGuest.Forwarding)
             {
-                if (QuestGuest.HasState && QuestStart.StatusStarts(task, status))
+                if (QuestGuest.HasState && !GroupTalkClient.StarterMayStart && QuestStart.StatusStarts(task, status))
                 {
                     QuestStart.Refuse(id, task.task.title);
                     return false;

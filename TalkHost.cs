@@ -387,6 +387,14 @@ internal static class TalkHost
         outbox.RemoveRange(0, count);
     }
 
+    // Who holds the talk lock on this NPC: 0 when it is free.
+    public static ulong HeldBy(string npc)
+    {
+        Held held;
+        if (npc == null || !locks.TryGetValue(npc, out held)) return 0;
+        return held.Holder;
+    }
+
     private static void Release(string npc)
     {
         locks.Remove(npc);

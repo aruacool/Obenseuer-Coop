@@ -209,8 +209,9 @@ internal static class QuestHost
             TaskObjective objective = FindObjective(m.TaskId, m.ObjectiveId);
             if (objective == null) return QuestWire.Ack(m.ReqId, false, "the host does not know that objective");
             TaskStatusInfo held = FindStatus(ctl, m.TaskId);
-            if (m.CreateNewTask && held == null) return QuestWire.Ack(m.ReqId, false, OnlyHost);
-            if (!m.TaskHasToBeActive && m.TaskStatus == (int)CurrentTaskStatus.Active && (held == null || held.status != CurrentTaskStatus.Active)) return QuestWire.Ack(m.ReqId, false, OnlyHost);
+            bool group = GroupTalkHost.LetsStart(from);
+            if (m.CreateNewTask && held == null && !group) return QuestWire.Ack(m.ReqId, false, OnlyHost);
+            if (!group && !m.TaskHasToBeActive && m.TaskStatus == (int)CurrentTaskStatus.Active && (held == null || held.status != CurrentTaskStatus.Active)) return QuestWire.Ack(m.ReqId, false, OnlyHost);
             ObjectiveStatusInfo heldObjective = HeldObjective(held, m.ObjectiveId);
             if (m.ObjectiveStatus == (int)ObjectiveStatus.Active && heldObjective != null && heldObjective.status == ObjectiveStatus.Active) return QuestWire.Ack(m.ReqId, true, "");
             bool ok;
@@ -232,7 +233,7 @@ internal static class QuestHost
             if (task == null) return QuestWire.Ack(m.ReqId, false, "the host does not know that task");
             TaskStatusInfo held = FindStatus(ctl, m.TaskId);
             if (held == null) return QuestWire.Ack(m.ReqId, false, "the host does not hold that task");
-            if (m.TaskStatus == (int)CurrentTaskStatus.Active && held.status != CurrentTaskStatus.Active) return QuestWire.Ack(m.ReqId, false, OnlyHost);
+            if (m.TaskStatus == (int)CurrentTaskStatus.Active && held.status != CurrentTaskStatus.Active && !GroupTalkHost.LetsStart(from)) return QuestWire.Ack(m.ReqId, false, OnlyHost);
             ctl.EditTaskStatus(task, (CurrentTaskStatus)m.TaskStatus);
             CoopLog.Log.Info("coop: applied quest status " + m.TaskId + " to " + m.TaskStatus + " from " + from);
             return QuestWire.Ack(m.ReqId, true, "");
