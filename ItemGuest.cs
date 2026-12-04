@@ -214,6 +214,11 @@ internal static partial class ItemGuest
         {
             if (GuestGate.Block(GuestGate.KindItem)) return false;
             if (!shared) return true;
+            if (LocalLoot(item))
+            {
+                ItemDiag.Info("guest.item.local." + item.name, "item: local respawning loot pickup " + item.name);
+                return true;
+            }
             if (!Active || pending != null)
             {
                 Refused("pickup", item, !Active ? "the host item list for this scene has not arrived yet" : "another item request is still waiting for the host");

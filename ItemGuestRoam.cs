@@ -97,10 +97,13 @@ internal static partial class ItemGuest
         return LocalDrops.TakeMatch(piece);
     }
 
+    // Respawning world loot (and respawning coins) is per-player: each machine picks up its own copy, the host is never asked.
     private static bool LocalLoot(Collectible item)
     {
         CollectibleItem piece = item as CollectibleItem;
-        return piece != null && (piece.spawner != null || ItemHost.Spawned(piece) || ItemHost.Respawns(piece));
+        if (piece != null) return piece.spawner != null || ItemHost.Spawned(piece) || ItemHost.Respawns(piece);
+        CollectibleCoin coin = item as CollectibleCoin;
+        return coin != null && (ItemHost.Respawns(coin) || ItemHost.Spawned(coin));
     }
 
     private static bool IsRawId(string id)
