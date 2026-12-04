@@ -29,7 +29,7 @@ internal static class GuestGateHooks
         Entry(typeof(Trade), "Interact", Type.EmptyTypes, "ShopPrefix"),
         Entry(typeof(Trade), "StartTrade", Type.EmptyTypes, "ShopPrefix"),
         Entry(typeof(InteractableTicketMachine), "Interact", Type.EmptyTypes, "ShopPrefix"),
-        Entry(typeof(BottleRecycling), "Interact", Type.EmptyTypes, "ShopPrefix"),
+        Entry(typeof(BottleRecycling), "Interact", Type.EmptyTypes, "RecyclerPrefix"),
         Entry(typeof(InteractablePay), "Interact", Type.EmptyTypes, "ShopPrefix"),
 
         Entry(typeof(InteractableTalk), "CheckStartDialogueInterrupt", new[] { typeof(string), typeof(bool), typeof(bool) }, "DialogueFunnelPrefix"),
@@ -138,6 +138,20 @@ internal static class GuestGateHooks
     public static bool ShopPrefix()
     {
         return Pass(GuestGate.KindShop, false);
+    }
+
+    // The bottle recycler is per-player: a guest runs its own copy (RecyclerHooks pays leftover credit on close).
+    public static bool RecyclerPrefix()
+    {
+        try
+        {
+            if (!GuestSession.InHostWorld) HostPass(GuestGate.KindShop);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GuestGateHooks.recycler", e);
+        }
+        return true;
     }
 
     public static bool ShopOpenPrefix(BaseShop shop)
