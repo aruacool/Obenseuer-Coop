@@ -36,9 +36,14 @@ internal static partial class GuestWorld
         int profileCount;
         if (!GuestSplice.Splice(ticket.Files[WorldShip.GlobalsFile], GuestSplice.RemoveSet(), profile, out globals, out error, out hostCount, out removedCount, out profileCount)) return false;
         int expected = hostCount - removedCount + profileCount;
-        if (profile == null) CoopLog.Log.Info("coop: the ticket carries no profile, the guest starts a fresh character");
-        else if (fromMirror) CoopLog.Log.Info("coop: the guest's mirror of " + profile.Length + " bytes (" + profileCount + " entries) is newer than the ticket copy, so it is spliced and sent back");
-        else CoopLog.Log.Info("coop: the ticket carries a " + profile.Length + " byte profile of " + profileCount + " entries");
+        if (profile == null)
+        {
+            CoopLog.Log.Info("coop: the ticket carries no profile, the guest starts a fresh character");
+            GuestBackstory.MarkFresh();
+        }
+        else GuestBackstory.Clear();
+        if (profile != null && fromMirror) CoopLog.Log.Info("coop: the guest's mirror of " + profile.Length + " bytes (" + profileCount + " entries) is newer than the ticket copy, so it is spliced and sent back");
+        else if (profile != null) CoopLog.Log.Info("coop: the ticket carries a " + profile.Length + " byte profile of " + profileCount + " entries");
         try
         {
             Directory.CreateDirectory(slot);

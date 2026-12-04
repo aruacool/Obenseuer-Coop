@@ -229,6 +229,7 @@ internal static partial class GuestWorld
             {
                 spawnDue = false;
                 Spawn();
+                GuestBackstory.ApplyIfDue();
             }
             if (GuestSession.Current == GuestSession.Phase.Loaded && GameRefs.LocalPlayer == null)
             {

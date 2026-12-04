@@ -22,6 +22,11 @@ internal static class Program
         Run("Background_AlreadyOn_LeftAlone", Background_AlreadyOn_LeftAlone);
         Run("Stall_NotCountedAsHostSilence", Stall_NotCountedAsHostSilence);
         Run("Trip_DoorIntoHostScene_UsesTheDoor", Trip_DoorIntoHostScene_UsesTheDoor);
+        Run("Backstory_WalksTheChosenAnswers", Backstory_WalksTheChosenAnswers);
+        Run("Backstory_RandomAddictionGoesToThePickedOne", Backstory_RandomAddictionGoesToThePickedOne);
+        Run("Backstory_StartingAddictionsOff_SkipsRemovableAnswers", Backstory_StartingAddictionsOff_SkipsRemovableAnswers);
+        Run("Backstory_LoopStops", Backstory_LoopStops);
+        Run("Backstory_NoQuestions_OneRandomAddiction", Backstory_NoQuestions_OneRandomAddiction);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -192,5 +197,71 @@ internal static class Program
         Check(!TripRoute.ByEntry("Open Sewer Tenement", "Open Sewer Tenement", "NONE"), "the NONE entry was treated as a door");
         Check(!TripRoute.ByEntry("Open Sewer Tenement", "Open Sewer Tenement", null), "a missing entry was treated as a door");
         Check(TripRoute.ByEntry("Interior Tenement O Market", "Open Sewer Tenement", ""), "a trip to another scene did not use the scene's entry");
+    }
+    // A guest who joins on a fresh character gets the addictions of a random new-game backstory.
+    private static BackstoryAnswer Answer(int alcohol, int mushroom, int smoking, int gambling, int random, bool canBeDisabled, int next)
+    {
+        BackstoryAnswer a = new BackstoryAnswer();
+        a.Addictions[0] = alcohol;
+        a.Addictions[1] = mushroom;
+        a.Addictions[2] = smoking;
+        a.Addictions[3] = gambling;
+        a.Random = random;
+        a.CanBeDisabled = canBeDisabled;
+        a.Next = next;
+        return a;
+    }
+
+    private static BackstoryQuestion Question(params BackstoryAnswer[] answers)
+    {
+        BackstoryQuestion q = new BackstoryQuestion();
+        q.Answers.AddRange(answers);
+        return q;
+    }
+
+    private static void Backstory_WalksTheChosenAnswers()
+    {
+        List<BackstoryQuestion> qs = new List<BackstoryQuestion>();
+        qs.Add(Question(Answer(10, 0, 0, 0, 0, false, -1), Answer(0, 0, 25, 0, 0, false, 1)));
+        qs.Add(Question(Answer(0, 0, 0, 40, 0, false, -1)));
+        Queue<int> picks = new Queue<int>(new[] { 1, 0 });
+        float[] got = Backstory.Roll(qs, false, n => picks.Dequeue());
+        Check(got[0] == 0 && got[2] == 25 && got[3] == 40, "totals " + string.Join(",", got));
+        Check(picks.Count == 0, "not every question on the path was answered");
+    }
+
+    private static void Backstory_RandomAddictionGoesToThePickedOne()
+    {
+        List<BackstoryQuestion> qs = new List<BackstoryQuestion>();
+        qs.Add(Question(Answer(5, 0, 0, 0, 30, false, -1)));
+        Queue<int> picks = new Queue<int>(new[] { 0, 3 });
+        float[] got = Backstory.Roll(qs, false, n => picks.Dequeue());
+        Check(got[0] == 5 && got[3] == 30 && got[1] == 0 && got[2] == 0, "totals " + string.Join(",", got));
+    }
+
+    private static void Backstory_StartingAddictionsOff_SkipsRemovableAnswers()
+    {
+        List<BackstoryQuestion> qs = new List<BackstoryQuestion>();
+        qs.Add(Question(Answer(50, 0, 0, 0, 30, true, 1)));
+        qs.Add(Question(Answer(0, 20, 0, 0, 0, false, -1)));
+        float[] got = Backstory.Roll(qs, true, n => 0);
+        Check(got[0] == 0 && got[1] == 20, "the host's Starting Addictions off was not honoured: " + string.Join(",", got));
+    }
+
+    private static void Backstory_LoopStops()
+    {
+        List<BackstoryQuestion> qs = new List<BackstoryQuestion>();
+        qs.Add(Question(Answer(1, 0, 0, 0, 0, false, 1)));
+        qs.Add(Question(Answer(1, 0, 0, 0, 0, false, 0)));
+        float[] got = Backstory.Roll(qs, false, n => 0);
+        Check(got[0] == 2, "a question chain that loops was not walked exactly once per question: " + got[0]);
+    }
+
+    private static void Backstory_NoQuestions_OneRandomAddiction()
+    {
+        float[] got = Backstory.Roll(new List<BackstoryQuestion>(), false, n => 2);
+        Check(got[2] == Backstory.FallbackLevel && got[0] == 0 && got[1] == 0 && got[3] == 0, "fallback " + string.Join(",", got));
+        float[] off = Backstory.Roll(new List<BackstoryQuestion>(), true, n => 2);
+        Check(off[2] == 0, "the fallback ignored the host's Starting Addictions off");
     }
 }

@@ -10,5 +10,6 @@
     <Compile Include="../../BackgroundPolicy.cs" />
     <Compile Include="../../StallClock.cs" />
     <Compile Include="../../TripRoute.cs" />
+    <Compile Include="../../Backstory.cs" />
   </ItemGroup>
 </Project>
