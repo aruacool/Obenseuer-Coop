@@ -27,6 +27,7 @@ internal static class Program
         Run("Backstory_StartingAddictionsOff_SkipsRemovableAnswers", Backstory_StartingAddictionsOff_SkipsRemovableAnswers);
         Run("Backstory_LoopStops", Backstory_LoopStops);
         Run("Backstory_NoQuestions_OneRandomAddiction", Backstory_NoQuestions_OneRandomAddiction);
+        Run("Pause_InCoop_TimeKeepsRunning", Pause_InCoop_TimeKeepsRunning);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -263,5 +264,12 @@ internal static class Program
         Check(got[2] == Backstory.FallbackLevel && got[0] == 0 && got[1] == 0 && got[3] == 0, "fallback " + string.Join(",", got));
         float[] off = Backstory.Roll(new List<BackstoryQuestion>(), true, n => 2);
         Check(off[2] == 0, "the fallback ignored the host's Starting Addictions off");
+    }
+    // In co-op the ESC menu must not stop this game's world: the others keep playing.
+    private static void Pause_InCoop_TimeKeepsRunning()
+    {
+        Check(PausePolicy.AfterOpen(true, 1f, 0f) == 1f, "the ESC menu stopped time in co-op");
+        Check(PausePolicy.AfterOpen(true, 3f, 0f) == 3f, "a faster game speed was not kept in co-op");
+        Check(PausePolicy.AfterOpen(false, 1f, 0f) == 0f, "single player no longer pauses");
     }
 }

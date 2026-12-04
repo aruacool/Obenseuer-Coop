@@ -11,5 +11,6 @@
     <Compile Include="../../StallClock.cs" />
     <Compile Include="../../TripRoute.cs" />
     <Compile Include="../../Backstory.cs" />
+    <Compile Include="../../PausePolicy.cs" />
   </ItemGroup>
 </Project>
