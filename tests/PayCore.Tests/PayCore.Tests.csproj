@@ -15,5 +15,9 @@
     <Compile Include="../../OwnBodyPolicy.cs" />
     <Compile Include="../../TradeSnapshot.cs" />
     <Compile Include="../../JournalWire.cs" />
+    <Compile Include="../../GroupTalkWire.cs" />
+    <Compile Include="../../GroupTalkVote.cs" />
+    <Compile Include="../../GroupTalkGate.cs" />
+    <Compile Include="../../QuestTalkRules.cs" />
   </ItemGroup>
 </Project>

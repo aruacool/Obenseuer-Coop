@@ -38,6 +38,18 @@ internal static class Program
         Run("JournalWire_RecipeRoundTrip", JournalWire_RecipeRoundTrip);
         Run("JournalWire_RejectsBadText", JournalWire_RejectsBadText);
         Run("JournalWire_RecentKeys", JournalWire_RecentKeys);
+        Run("GroupTalkWire_RoundTrips", GroupTalkWire_RoundTrips);
+        Run("GroupTalkWire_CleansAndCaps", GroupTalkWire_CleansAndCaps);
+        Run("GroupTalkWire_RejectsBad", GroupTalkWire_RejectsBad);
+        Run("GroupTalkVote_AllYesGoes", GroupTalkVote_AllYesGoes);
+        Run("GroupTalkVote_NoCancels", GroupTalkVote_NoCancels);
+        Run("GroupTalkVote_TimeoutCancels", GroupTalkVote_TimeoutCancels);
+        Run("GroupTalkVote_LeaverCancels", GroupTalkVote_LeaverCancels);
+        Run("GroupTalkVote_IgnoresStrangers", GroupTalkVote_IgnoresStrangers);
+        Run("GroupTalkVote_StarterGrace", GroupTalkVote_StarterGrace);
+        Run("GroupTalkVote_ApprovedPassWindow", GroupTalkVote_ApprovedPassWindow);
+        Run("GroupTalkGate_Missing", GroupTalkGate_Missing);
+        Run("QuestTalkRules_Counts", QuestTalkRules_Counts);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -387,5 +399,167 @@ internal static class Program
         Check(!OwnBodyPolicy.ShouldHide(true, false, 0), "an already hidden body was hidden again");
         Check(!OwnBodyPolicy.ShouldHide(false, false, 12), "the body was hidden in third person");
         Check(!OwnBodyPolicy.ShouldHide(true, true, 12), "the body was hidden while the game had taken the controls (chair, ladder)");
+    }
+
+    private static GroupTalkMsg ParseOk(string raw)
+    {
+        GroupTalkMsg m;
+        Check(GroupTalkWire.TryParse(raw, out m), "did not parse: " + raw);
+        return m;
+    }
+
+    private static void GroupTalkWire_RoundTrips()
+    {
+        GroupTalkMsg m = ParseOk(GroupTalkWire.Req(7, "npc:Jeff", "Jeff Intro"));
+        Check(m.Kind == "GTREQ" && m.Id == 7 && m.Npc == "npc:Jeff" && m.Title == "Jeff Intro", "req");
+        m = ParseOk(GroupTalkWire.Ask(8, 76561198043679121UL, "npc:Jeff", "Jeff"));
+        Check(m.Kind == "GTASK" && m.Id == 8 && m.Starter == 76561198043679121UL && m.Npc == "npc:Jeff" && m.Label == "Jeff", "ask");
+        m = ParseOk(GroupTalkWire.Ans(8, true));
+        Check(m.Kind == "GTANS" && m.Yes, "ans yes");
+        Check(!ParseOk(GroupTalkWire.Ans(8, false)).Yes, "ans no");
+        m = ParseOk(GroupTalkWire.Go(9, 5UL, "npc:Jeff"));
+        Check(m.Kind == "GTGO" && m.Id == 9 && m.Starter == 5UL && m.Npc == "npc:Jeff", "go");
+        m = ParseOk(GroupTalkWire.Cancel(9, "Bob said no"));
+        Check(m.Kind == "GTCANCEL" && m.Reason == "Bob said no", "cancel");
+        m = ParseOk(GroupTalkWire.Deny(9, "busy"));
+        Check(m.Kind == "GTDENY" && m.Reason == "busy", "deny");
+        m = ParseOk(GroupTalkWire.Line(9, 3, "Jeff", "npc:Jeff", "Hello there, friend."));
+        Check(m.Kind == "GTLINE" && m.Seq == 3 && m.Speaker == "Jeff" && m.Npc == "npc:Jeff" && m.Text == "Hello there, friend.", "line");
+        m = ParseOk(GroupTalkWire.Menu(9, 4, new List<string> { "Yes", "No", "Maybe" }, new List<bool> { true, false, true }));
+        Check(m.Kind == "GTMENU" && m.Seq == 4 && m.Answers.Count == 3 && m.Answers[2] == "Maybe", "menu answers");
+        Check(m.Enabled[0] && !m.Enabled[1] && m.Enabled[2], "menu enabled");
+        m = ParseOk(GroupTalkWire.Pick(9, 4, 2));
+        Check(m.Kind == "GTPICK" && m.Seq == 4 && m.Index == 2, "pick");
+        m = ParseOk(GroupTalkWire.End(9));
+        Check(m.Kind == "GTEND" && m.Id == 9, "end");
+        m = ParseOk(GroupTalkWire.Line(9, 5, "", "npc:Jeff", ""));
+        Check(m.Speaker == "" && m.Text == "", "empty line");
+    }
+
+    private static void GroupTalkWire_CleansAndCaps()
+    {
+        GroupTalkMsg m = ParseOk(GroupTalkWire.Line(1, 1, "Je|ff", "npc:Jeff", "a|b\nc\rd"));
+        Check(m.Speaker == "Je/ff", "speaker " + m.Speaker);
+        Check(m.Text == "a/b c d", "text " + m.Text);
+        m = ParseOk(GroupTalkWire.Line(1, 1, "Jeff", "npc:Jeff", new string('x', 500)));
+        Check(m.Text.Length == GroupTalkWire.MaxText, "text cap " + m.Text.Length);
+        List<string> many = new List<string>();
+        List<bool> on = new List<bool>();
+        for (int i = 0; i < 12; i++) { many.Add("a" + i); on.Add(true); }
+        m = ParseOk(GroupTalkWire.Menu(1, 1, many, on));
+        Check(m.Answers.Count == GroupTalkWire.MaxAnswers, "menu cap " + m.Answers.Count);
+    }
+
+    private static void GroupTalkWire_RejectsBad()
+    {
+        GroupTalkMsg m;
+        Check(!GroupTalkWire.TryParse("", out m), "empty");
+        Check(!GroupTalkWire.TryParse(null, out m), "null");
+        Check(!GroupTalkWire.TryParse("GTGO", out m), "bare kind");
+        Check(!GroupTalkWire.TryParse("GTGO|x|1|n", out m), "bad id");
+        Check(!GroupTalkWire.TryParse("NOPE|1", out m), "unknown kind");
+        Check(!GroupTalkWire.TryParse("GTMENU|1|1|3|a|1|b|1", out m), "menu count mismatch");
+        Check(!GroupTalkWire.TryParse("GTANS|1|2", out m), "bad yes flag");
+        Check(!GroupTalkWire.TryParse("GTPICK|1|1|-1", out m), "negative pick");
+    }
+
+    private static string NameOf(ulong id)
+    {
+        return id == 2UL ? "Bob" : id == 3UL ? "Cat" : "P" + id;
+    }
+
+    private static GroupTalkVote NewVote()
+    {
+        return new GroupTalkVote(1, 1UL, "npc:Jeff", new List<ulong> { 2UL, 3UL }, 100f, 30f, NameOf);
+    }
+
+    private static void GroupTalkVote_AllYesGoes()
+    {
+        GroupTalkVote v = NewVote();
+        Check(v.State == VoteState.Pending, "pending at start");
+        v.Answer(2UL, true);
+        Check(v.State == VoteState.Pending, "pending after one yes");
+        v.Answer(3UL, true);
+        Check(v.State == VoteState.Go, "go after all yes");
+    }
+
+    private static void GroupTalkVote_NoCancels()
+    {
+        GroupTalkVote v = NewVote();
+        v.Answer(3UL, true);
+        v.Answer(2UL, false);
+        Check(v.State == VoteState.Cancel, "cancel");
+        Check(v.Reason == "Bob said no", "reason " + v.Reason);
+        v.Answer(2UL, true);
+        Check(v.State == VoteState.Cancel, "a cancel is final");
+    }
+
+    private static void GroupTalkVote_TimeoutCancels()
+    {
+        GroupTalkVote v = NewVote();
+        v.Answer(3UL, true);
+        v.Tick(129.9f);
+        Check(v.State == VoteState.Pending, "still pending before 30s");
+        v.Tick(130.1f);
+        Check(v.State == VoteState.Cancel, "cancel after 30s");
+        Check(v.Reason == "Bob didn't answer", "reason " + v.Reason);
+    }
+
+    private static void GroupTalkVote_LeaverCancels()
+    {
+        GroupTalkVote v = NewVote();
+        v.Left(2UL);
+        Check(v.State == VoteState.Cancel && v.Reason == "Bob left", "reason " + v.Reason);
+        GroupTalkVote s = NewVote();
+        s.Left(1UL);
+        Check(s.State == VoteState.Cancel && s.Reason == "P1 left", "starter left: " + s.Reason);
+    }
+
+    private static void GroupTalkVote_IgnoresStrangers()
+    {
+        GroupTalkVote v = NewVote();
+        v.Answer(9UL, false);
+        v.Left(9UL);
+        Check(v.State == VoteState.Pending, "a stranger changes nothing");
+    }
+
+    private static void GroupTalkVote_StarterGrace()
+    {
+        GroupTalkLive live = new GroupTalkLive(1, 1UL, "npc:Jeff", 100f);
+        Check(live.LetsStart(1UL, 101f), "live starter");
+        Check(!live.LetsStart(2UL, 101f), "not a watcher");
+        live.Ended(200f);
+        Check(live.LetsStart(1UL, 210f), "10s after end");
+        Check(!live.LetsStart(1UL, 216f), "16s after end");
+    }
+
+    private static void GroupTalkVote_ApprovedPassWindow()
+    {
+        GroupTalkLive live = new GroupTalkLive(1, 1UL, "npc:Jeff", 100f);
+        live.Touch(200f);
+        Check(!live.Stale(319f, 120f), "119s silent is not stale");
+        Check(live.Stale(321f, 120f), "121s silent is stale");
+    }
+
+    private static void GroupTalkGate_Missing()
+    {
+        List<KeyValuePair<string, string>> all = new List<KeyValuePair<string, string>>();
+        all.Add(new KeyValuePair<string, string>("LordBoi", "OMarket"));
+        all.Add(new KeyValuePair<string, string>("Bob", "OMarket"));
+        Check(GroupTalkGate.Missing("OMarket", all) == null, "all here");
+        all.Add(new KeyValuePair<string, string>("Cat", "Tenement"));
+        all.Add(new KeyValuePair<string, string>("Dan", null));
+        string text = GroupTalkGate.Missing("OMarket", all);
+        Check(text == "Everyone needs to be in OMarket. Missing: Cat (Tenement), Dan (somewhere else)", "text " + text);
+    }
+
+    private static void QuestTalkRules_Counts()
+    {
+        Check(!QuestTalkRules.Counts(true, false, true, true, true), "done never counts");
+        Check(QuestTalkRules.Counts(true, true, false, false, false), "active counts");
+        Check(QuestTalkRules.Counts(false, false, false, true, false), "a new start counts");
+        Check(QuestTalkRules.Counts(true, false, false, false, true), "activating a known task counts");
+        Check(!QuestTalkRules.Counts(false, false, false, false, false), "nothing happens");
+        Check(!QuestTalkRules.Counts(true, false, false, true, false), "createNewTask on a known inactive task does nothing");
     }
 }
