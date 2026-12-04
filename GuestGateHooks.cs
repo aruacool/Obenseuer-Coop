@@ -25,12 +25,12 @@ internal static class GuestGateHooks
 
         Entry(typeof(ShopController), "OpenMenu", new[] { typeof(BaseShop) }, "ShopOpenPrefix"),
         Entry(typeof(ShopBaseUI), "OpenMenu", new[] { typeof(BaseShop) }, "ShopOpenUiPrefix"),
-        Entry(typeof(MarketShop), "Interact", Type.EmptyTypes, "ShopPrefix"),
-        Entry(typeof(Trade), "Interact", Type.EmptyTypes, "ShopPrefix"),
-        Entry(typeof(Trade), "StartTrade", Type.EmptyTypes, "ShopPrefix"),
-        Entry(typeof(InteractableTicketMachine), "Interact", Type.EmptyTypes, "ShopPrefix"),
-        Entry(typeof(BottleRecycling), "Interact", Type.EmptyTypes, "RecyclerPrefix"),
-        Entry(typeof(InteractablePay), "Interact", Type.EmptyTypes, "ShopPrefix"),
+        Entry(typeof(MarketShop), "Interact", Type.EmptyTypes, "PerPlayerPrefix"),
+        Entry(typeof(Trade), "Interact", Type.EmptyTypes, "PerPlayerPrefix"),
+        Entry(typeof(Trade), "StartTrade", Type.EmptyTypes, "PerPlayerPrefix"),
+        Entry(typeof(InteractableTicketMachine), "Interact", Type.EmptyTypes, "PerPlayerPrefix"),
+        Entry(typeof(BottleRecycling), "Interact", Type.EmptyTypes, "PerPlayerPrefix"),
+        Entry(typeof(InteractablePay), "Interact", Type.EmptyTypes, "PerPlayerPrefix"),
 
         Entry(typeof(InteractableTalk), "CheckStartDialogueInterrupt", new[] { typeof(string), typeof(bool), typeof(bool) }, "DialogueFunnelPrefix"),
         Entry(typeof(InteractableTalk), "Interact", Type.EmptyTypes, "DialoguePrefix"),
@@ -135,13 +135,9 @@ internal static class GuestGateHooks
         return true;
     }
 
-    public static bool ShopPrefix()
-    {
-        return Pass(GuestGate.KindShop, false);
-    }
-
-    // The bottle recycler is per-player: a guest runs its own copy (RecyclerHooks pays leftover credit on close).
-    public static bool RecyclerPrefix()
+    // Per-player machines: a guest runs its own copy of the bottle recycler (RecyclerHooks pays leftover
+    // credit on close), market checkouts, trade counters, ticket machines and pay points (ShopLocal).
+    public static bool PerPlayerPrefix()
     {
         try
         {
@@ -149,7 +145,7 @@ internal static class GuestGateHooks
         }
         catch (Exception e)
         {
-            CoopLog.Once("GuestGateHooks.recycler", e);
+            CoopLog.Once("GuestGateHooks.perplayer", e);
         }
         return true;
     }

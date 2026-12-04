@@ -214,6 +214,11 @@ internal static partial class ItemGuest
         {
             if (GuestGate.Block(GuestGate.KindItem)) return false;
             if (!shared) return true;
+            if (ShopLocal.IsMarketGoods(item))
+            {
+                ItemDiag.Info("guest.item.market." + item.name, "item: local market checkout pickup " + item.name);
+                return true;
+            }
             if (LocalLoot(item))
             {
                 ItemDiag.Info("guest.item.local." + item.name, "item: local respawning loot pickup " + item.name);
@@ -313,6 +318,7 @@ internal static partial class ItemGuest
         if (item is CollectibleItem || item is CollectibleCoin) return true;
         if (GuestGate.Block(GuestGate.KindItem)) return false;
         if (!Shared) return true;
+        if (ShopLocal.IsMarketGoods(item)) return true;
         Notify(ItemWire.NotYet);
         return false;
     }
