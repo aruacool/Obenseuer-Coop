@@ -411,7 +411,7 @@ internal static partial class CoopChat
         string rest = sep < 0 ? "" : body.Substring(sep + 1).Trim();
         if (name == "/help")
         {
-            Note("Chat: Enter sends, Escape closes. Commands: /me text, /mute name (hides their lines on your screen only), /unmute name, /clear.");
+            Note("Chat: Enter sends, Escape closes. Commands: /me text, /pay name amount (add rm to send RM), /mute name (hides their lines on your screen only), /unmute name, /clear.");
             return;
         }
         if (name == "/clear")
@@ -432,6 +432,11 @@ internal static partial class CoopChat
         if (name == "/mute" || name == "/unmute")
         {
             Mute(rest, name == "/mute");
+            return;
+        }
+        if (name == "/pay")
+        {
+            PaySync.Command(rest);
             return;
         }
         Note("Unknown command. Try /help.");
@@ -461,6 +466,22 @@ internal static partial class CoopChat
         string tail = mute ? " muted for this session, on your screen only." : " unmuted.";
         if (found == 1) Note(who + " is" + tail);
         else Note(found + " players are" + tail);
+    }
+
+    // Finds a lobby member the way /mute does: display name (any case) or the last digits of the id.
+    internal static ulong FindPeer(string who, out int matches)
+    {
+        matches = 0;
+        ulong found = 0UL;
+        if (string.IsNullOrEmpty(who)) return found;
+        foreach (ulong peer in Session.Peers)
+        {
+            string name = Clean(Session.DisplayName(peer));
+            if (!string.Equals(name, who, StringComparison.OrdinalIgnoreCase) && !IdSuffix(peer, who)) continue;
+            matches++;
+            found = peer;
+        }
+        return found;
     }
 
     private static bool IdSuffix(ulong peer, string who)

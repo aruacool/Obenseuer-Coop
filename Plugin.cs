@@ -146,6 +146,7 @@ public class Plugin : BaseUnityPlugin
             ProfileDate.SelfCheck();
             ProfileStore.SelfCheck();
         }
+        if (!Session.Register(PaySync.Channel, PaySync.Handle)) CoopLog.Log.Error("channel " + PaySync.Channel + " is owned by another mod, /pay is off");
         if (!Session.Register("look", AppearanceSync.Handle)) CoopLog.Log.Error("channel look is owned by another mod, look sync is off");
         if (!Session.Register("world", OnWorld)) CoopLog.Log.Error("channel world is owned by another mod, clock, weather and session sync is off");
         if (!Session.Register(PoseSync.Channel, PoseSync.Handle)) CoopLog.Log.Error("channel " + PoseSync.Channel + " is owned by another mod, pose sync is off");
@@ -251,6 +252,7 @@ public class Plugin : BaseUnityPlugin
             Solo.Tick();
             CoopUi.Tick();
             CoopChat.Tick();
+            PaySync.Tick();
             TimerScale.Tick(Time.unscaledTime);
             NpcSync.Tick();
             LiquidSync.Tick();
