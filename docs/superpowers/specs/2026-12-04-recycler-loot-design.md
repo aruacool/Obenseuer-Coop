@@ -1,4 +1,4 @@
-# Guest bottle recycler and respawning loot — design
+# Guest bottle recycler, respawning loot and /pay — design
 
 Date: 2026-12-04 · Base: Obenseuer-Coop 0.12.2 on game 0.5.19 · Size: small change
 
@@ -16,6 +16,8 @@ On a separate map, both already work for a guest, because there the guest's game
 - A guest can use the bottle recycler anywhere in the host's world and keeps the money.
 - A guest can pick up respawning floor loot and coins on the host's map.
 - Everything a guest earns ends up in the profile the host saves for them, so it's still there after a rejoin.
+
+- Players can send each other money with a chat command (added 2026-12-04).
 
 ## Non-goals
 
@@ -53,6 +55,23 @@ The recycler (`BottleRecycling` → `BottleRecyclingPanel`) only touches the pla
 5. **Coins too.** Coins get the same check (`ItemHost.Respawns(coin)` / `ItemHost.Spawned(coin)`), so respawning coins are picked up locally instead of getting "already taken".
 6. **Nothing else changes.** Normal floor items, dropped items and non-respawning coins still go through the host exactly as before. The host-side refusals stay as a safety net.
 
+### Sending money: `/pay`
+
+The game has two currencies: `OCMoneyAmount` (whole numbers) and `rMoneyAmount` (decimals), used through `Money.AddMoney` / `RemoveMoney(amount, isReal)`. Chat already has slash commands (`CoopChat.Command`), finds players by name the way `/mute` does, and sends everything through the host (guest → host → others).
+
+Approaches considered:
+- **Send through the host, take the money first, refund if it fails (picked).** It reuses the chat path guests already have, so no new direct connection between guests. The money is never on both sides at once except in the refund edge case below.
+- *Host as bank* (host holds the money until the recipient confirms). This adds host state and ledger work for no gain between friends.
+- *Drop money into the world as a coin* for the other player to pick up. The game has no way to drop money, and pickups depend on the item sync.
+
+Design:
+
+10. **Command.** `/pay <name> <amount>` sends OC (whole numbers). `/pay <name> <amount> rm` sends RM. Name matching is the same as `/mute`: display name, case-insensitive, or the ID suffix. `/help` lists it. *(My call: OC is the default.)*
+11. **Checks on the payer.** The amount must be above 0 and below a sanity cap. The recipient must be in the lobby, not you, and in the world. You must have enough (`Money.CheckMoney`). Each failure gets one chat note, and nothing moves.
+12. **Flow.** The payer removes the money, then sends `PAY|id|to|amount|currency`. It goes straight to the host if the host is the recipient; otherwise the host forwards it. The recipient adds the money once per `id` (repeats are ignored) and answers `OK|id`, which goes back through the host.
+13. **Failure.** The payer resends the same `id` up to 3 times, 10 s apart. With no `OK` after that, or if the recipient leaves, the payer refunds and gets a note: "Payment to X failed, refunded." Edge case: if the recipient got the money but every `OK` was lost, both sides end up with it. That's acceptable between friends, and it's logged.
+14. **Notes and saving.** The payer sees "You paid X 50 OC." The recipient sees "X paid you 50 OC." Guests on either end call `GuestProfile.AfterTransfer()` so the host saves their new balance soon. The host's own money saves with its world, as usual.
+
 ### Version and packaging
 
 7. **Version.** The lobby only lets in players with the same mod version string, so this build gets its own version (`0.12.2-dtail.1`). Official 0.12.2 players are turned away instead of joining with different code. The BepInEx plugin version stays numeric (`0.12.2`), so both loaders load it. *(My call.)*
@@ -67,7 +86,9 @@ One test round, host plus one guest, on the same map:
 - The guest recycles, leaves credit in the machine and closes it. The credit lands in their wallet.
 - The guest picks up a respawning floor item and a respawning coin.
 - The guest picks up a normal dropped item. It still goes through the host and disappears for the host too.
-- The guest quits and rejoins. Money and items are still there.
+- `/pay` guest → host, host → guest, and with three players, guest → guest. Both balances change once.
+- `/pay` with too much money, a wrong name, or yourself: a note, and nothing moves.
+- The guest quits and rejoins. Money and items are still there, including money received with `/pay`.
 - Logs from both players: no new `refused` lines for these actions.
 
 ## Left to the builder
