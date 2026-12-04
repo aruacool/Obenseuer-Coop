@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../PayCore.cs" />
+    <Compile Include="../../BackgroundPolicy.cs" />
   </ItemGroup>
 </Project>

@@ -18,6 +18,8 @@ internal static class Program
         Run("Ledger_DropFor_ReturnsPending", Ledger_DropFor_ReturnsPending);
         Run("Ledger_DuplicateIncoming_AppliesOnce", Ledger_DuplicateIncoming_AppliesOnce);
         Run("Ledger_Begin_KeepsContext", Ledger_Begin_KeepsContext);
+        Run("Background_ForcedInLobby_RestoredAfter", Background_ForcedInLobby_RestoredAfter);
+        Run("Background_AlreadyOn_LeftAlone", Background_AlreadyOn_LeftAlone);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -150,5 +152,24 @@ internal static class Program
         string a = ledger.Begin(1UL, 2UL, 1, false, 0f, "c");
         string b = ledger.Begin(1UL, 2UL, 1, false, 0f, "c");
         Check(a != b && a.StartsWith("1:"), "ids unique and prefixed with the payer: " + a + " " + b);
+    }
+    // The game freezes while its window is not in front unless "run in background" is on, and a frozen
+    // player sends nothing, so the others see the host leave and the frozen player's body vanish.
+    private static void Background_ForcedInLobby_RestoredAfter()
+    {
+        BackgroundPolicy policy = new BackgroundPolicy();
+        Check(policy.Next(false, false) == null, "touched outside a lobby");
+        Check(policy.Next(true, false) == true, "not forced on when joining");
+        Check(policy.Next(true, true) == null, "set again while already on");
+        Check(policy.Next(true, false) == true, "the options menu turned it off and it was not forced back on");
+        Check(policy.Next(false, true) == false, "the player's own setting was not restored on leaving");
+        Check(policy.Next(false, false) == null, "touched again after leaving");
+    }
+
+    private static void Background_AlreadyOn_LeftAlone()
+    {
+        BackgroundPolicy policy = new BackgroundPolicy();
+        Check(policy.Next(true, true) == null, "touched a setting that was already on");
+        Check(policy.Next(false, true) == null, "changed on leaving although it was on before");
     }
 }

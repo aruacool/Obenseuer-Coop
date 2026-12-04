@@ -226,6 +226,7 @@ public class Plugin : BaseUnityPlugin
             if (Pressed(hostKey)) HostKey();
             if (Pressed(leaveKey)) LeaveKey();
             Session.Tick();
+            BackgroundRun.Tick();
             CoopDebug.Tick();
             Shared.Tick();
             Publish();
