@@ -78,7 +78,7 @@ Approaches considered:
 
 Design:
 
-10. **Command.** `/pay <name> <amount>` sends OC (whole numbers). `/pay <name> <amount> rm` sends RM. Name matching is the same as `/mute`: display name, case-insensitive, or the ID suffix. `/help` lists it. *(My call: OC is the default.)*
+10. **Command.** `/pay <name> <amount>` sends OC (whole numbers). `/pay <name> <amount> rm` sends RM, in steps of 0.1 (the game stores RM as whole tenths; finer amounts would be rounded separately on each side and create or destroy money). The payer sends the amount its wallet actually lost. Name matching is the same as `/mute`: display name, case-insensitive, or the ID suffix. `/help` lists it. *(My call: OC is the default.)*
 11. **Checks on the payer.** The amount must be above 0 and below a sanity cap. The recipient must be in the lobby, not you, and in the world. You must have enough (`Money.CheckMoney`). Each failure gets one chat note, and nothing moves.
 12. **Flow.** The payer removes the money, then sends `PAY|id|to|amount|currency`. It goes straight to the host if the host is the recipient; otherwise the host forwards it. The recipient adds the money once per `id` (repeats are ignored) and answers `OK|id`, which goes back through the host.
 13. **Failure.** The payer resends the same `id` up to 3 times, 10 s apart. With no `OK` after that, or if the recipient leaves, the payer refunds and gets a note: "Payment to X failed, refunded." Edge case: if the recipient got the money but every `OK` was lost, both sides end up with it. That's acceptable between friends, and it's logged.
@@ -96,6 +96,7 @@ One test round, host plus one guest, on the same map:
 
 - The guest recycles a few bottles and takes the payout. Money goes up and the bottles are gone.
 - The guest recycles, leaves credit in the machine and closes it. The credit lands in their wallet.
+- The host leaves credit in a machine and saves; a guest joins and opens it. The guest is not paid the host's credit (it is cleared on the guest's copy when opened).
 - The guest picks up a respawning floor item and a respawning coin.
 - The guest picks up a normal dropped item. It still goes through the host and disappears for the host too.
 - The guest converts OC → RM and RM → OC at the bank. Both balances change; deposit and loan options are not offered or are refused with a note.

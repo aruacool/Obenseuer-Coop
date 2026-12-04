@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ObenseuerCore;
 using UnityEngine;
 
 // /pay: send money to another player. Everything goes through the host, like chat:
@@ -26,7 +27,7 @@ internal static class PaySync
                 return;
             }
             Money money = Money.instance;
-            if (!Session.IsInLobby || !Session.LocalInWorld || money == null)
+            if (!Session.IsInLobby || !Ready())
             {
                 CoopChat.Note("You can only pay someone while you are in the world.");
                 return;
@@ -60,8 +61,17 @@ internal static class PaySync
                 CoopChat.Note("You do not have " + PayCommand.Format(amount, real) + ".");
                 return;
             }
+            // Send what the wallet really lost: the game keeps OC whole and RM in tenths.
+            double before = real ? money.RMoneyAmount : money.OCMoneyAmount;
             money.RemoveMoney((float)amount, real);
-            string id = ledger.Begin(Session.Me, to, amount, real, Time.unscaledTime);
+            double after = real ? money.RMoneyAmount : money.OCMoneyAmount;
+            amount = Math.Round(before - after, 1);
+            if (amount <= 0)
+            {
+                CoopChat.Note("Nothing was taken from your wallet, so nothing was sent.");
+                return;
+            }
+            string id = ledger.Begin(Session.Me, to, amount, real, Time.unscaledTime, Context());
             string text = PayWire.Pay(id, Session.Me, to, amount, real);
             outgoing[id] = text;
             CoopLog.Log.Info("coop: pay: sent " + PayCommand.Format(amount, real) + " to " + to + " (" + id + ")");
@@ -108,12 +118,13 @@ internal static class PaySync
     {
         try
         {
-            if (Money.instance == null) return;
+            if (!Ready()) return;
             float now = Time.unscaledTime;
+            string here = Context();
             foreach (PayPending p in ledger.Resend(now))
             {
                 string text;
-                if (!outgoing.TryGetValue(p.Id, out text)) continue;
+                if (p.Context != here || !outgoing.TryGetValue(p.Id, out text)) continue;
                 CoopLog.Log.Info("coop: pay: no answer to " + p.Id + ", sending again (attempt " + p.Attempts + ")");
                 Route(p.To, text);
             }
@@ -142,7 +153,7 @@ internal static class PaySync
     {
         if (m.To != Session.Me) return;
         Money money = Money.instance;
-        if (money == null || !Session.LocalInWorld) return;
+        if (!Ready()) return;
         if (ledger.FirstTime(m.Id))
         {
             money.AddMoney((float)m.Amount, m.Real);
@@ -170,11 +181,33 @@ internal static class PaySync
     private static void Refund(PayPending p, string why)
     {
         outgoing.Remove(p.Id);
+        if (p.Context != Context())
+        {
+            // The money was taken in another world (the payer left that session); refunding here would
+            // put it in the wrong save or duplicate it if the recipient already has it.
+            CoopLog.Log.Info("coop: pay: " + p.Id + " (" + PayCommand.Format(p.Amount, p.Real) + " to " + p.To + ") is unresolved, it was paid from another world, not refunded here (" + why + ")");
+            return;
+        }
         Money money = Money.instance;
         if (money != null) money.AddMoney((float)p.Amount, p.Real);
         CoopChat.Note("Payment to " + Session.DisplayName(p.To) + " failed, refunded.");
         CoopLog.Log.Info("coop: pay: refunded " + PayCommand.Format(p.Amount, p.Real) + " of " + p.Id + ", " + why);
         GuestProfile.AfterTransfer();
+    }
+
+    // Money can be applied only in a loaded world: during a load the save would overwrite the wallet.
+    private static bool Ready()
+    {
+        if (Money.instance == null || !Session.LocalInWorld) return false;
+        if (SaveData.Busy || SaveController.Loading) return false;
+        return !GuestSession.InHostWorld || GuestSession.Loaded;
+    }
+
+    // Which world the wallet belongs to right now: the lobby host plus our role in it.
+    private static string Context()
+    {
+        string role = GuestSession.InHostWorld ? "guest" : (Session.IsHost ? "host" : "own");
+        return Session.HostId.ToString() + ":" + role;
     }
 
     // Guests talk only to the host; the host sends straight to the target.

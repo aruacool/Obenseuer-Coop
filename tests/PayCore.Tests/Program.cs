@@ -17,6 +17,7 @@ internal static class Program
         Run("Ledger_NoAck_RefundsAfterThreeRetries", Ledger_NoAck_RefundsAfterThreeRetries);
         Run("Ledger_DropFor_ReturnsPending", Ledger_DropFor_ReturnsPending);
         Run("Ledger_DuplicateIncoming_AppliesOnce", Ledger_DuplicateIncoming_AppliesOnce);
+        Run("Ledger_Begin_KeepsContext", Ledger_Begin_KeepsContext);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -56,7 +57,9 @@ internal static class Program
         Check(name == "Jeff", "name " + name);
         Check(amount == 2.5, "amount " + amount);
         Check(real, "should be RM");
-        Check(PayCommand.TryParse("Jeff 1.234 RM", out name, out amount, out real, out error) && amount == 1.23, "RM rounds to 2 decimals, got " + amount);
+        Check(PayCommand.TryParse("Jeff 1.2 RM", out name, out amount, out real, out error) && amount == 1.2, "RM in tenths, got " + amount);
+        Check(PayCommand.TryParse("Jeff 0.1 rm", out name, out amount, out real, out error) && amount == 0.1, "RM minimum 0.1, got " + amount);
+        Check(PayCommand.Format(1.2, true) == "1.2 RM" && PayCommand.Format(3, true) == "3 RM" && PayCommand.Format(50, false) == "50 OC", "format");
     }
 
     private static void Parse_SpacedName()
@@ -70,7 +73,7 @@ internal static class Program
 
     private static void Parse_Rejects()
     {
-        string[] bad = { "", "Jeff", "Jeff -5", "Jeff 0", "Jeff 1.5", "Jeff 1e9", "Jeff 2000000", "Jeff abc", "50", "Jeff 0.001 rm", "Jeff 200000 rm" };
+        string[] bad = { "", "Jeff", "Jeff -5", "Jeff 0", "Jeff 1.5", "Jeff 1e9", "Jeff 2000000", "Jeff abc", "50", "Jeff 0.001 rm", "Jeff 200000 rm", "Jeff 0.05 rm", "Jeff 1.25 rm", "Jeff 1.234 rm" };
         foreach (string text in bad)
         {
             string name, error; double amount; bool real;
@@ -97,7 +100,7 @@ internal static class Program
     private static void Ledger_Ack_ClearsPending()
     {
         PayLedger ledger = new PayLedger();
-        string id = ledger.Begin(1UL, 2UL, 50, false, 0f);
+        string id = ledger.Begin(1UL, 2UL, 50, false, 0f, "c");
         PayPending p;
         Check(ledger.Ack(id, out p), "ack not matched");
         Check(p.To == 2UL && p.Amount == 50 && !p.Real, "pending fields");
@@ -108,7 +111,7 @@ internal static class Program
     private static void Ledger_NoAck_RefundsAfterThreeRetries()
     {
         PayLedger ledger = new PayLedger();
-        ledger.Begin(1UL, 2UL, 50, false, 0f);
+        ledger.Begin(1UL, 2UL, 50, false, 0f, "c");
         Check(ledger.Resend(5f).Count == 0, "resent too early");
         Check(ledger.Resend(10f).Count == 1, "no resend at 10 s");
         Check(ledger.Expired(10f).Count == 0, "expired at 10 s");
@@ -122,12 +125,20 @@ internal static class Program
     private static void Ledger_DropFor_ReturnsPending()
     {
         PayLedger ledger = new PayLedger();
-        ledger.Begin(1UL, 2UL, 50, false, 0f);
-        ledger.Begin(1UL, 3UL, 5, true, 0f);
+        ledger.Begin(1UL, 2UL, 50, false, 0f, "c");
+        ledger.Begin(1UL, 3UL, 5, true, 0f, "c");
         List<PayPending> dropped = ledger.DropFor(2UL);
         Check(dropped.Count == 1 && dropped[0].To == 2UL, "drop for peer 2");
         Check(ledger.DropFor(2UL).Count == 0, "dropped twice");
         Check(ledger.Resend(10f).Count == 1, "the other payment is still pending");
+    }
+
+    private static void Ledger_Begin_KeepsContext()
+    {
+        PayLedger ledger = new PayLedger();
+        string id = ledger.Begin(1UL, 2UL, 5, false, 0f, "host9:guest");
+        PayPending p;
+        Check(ledger.Ack(id, out p) && p.Context == "host9:guest", "context not kept");
     }
 
     private static void Ledger_DuplicateIncoming_AppliesOnce()
@@ -136,8 +147,8 @@ internal static class Program
         Check(ledger.FirstTime("9:1"), "first time");
         Check(!ledger.FirstTime("9:1"), "applied twice");
         Check(ledger.FirstTime("9:2"), "another id");
-        string a = ledger.Begin(1UL, 2UL, 1, false, 0f);
-        string b = ledger.Begin(1UL, 2UL, 1, false, 0f);
+        string a = ledger.Begin(1UL, 2UL, 1, false, 0f, "c");
+        string b = ledger.Begin(1UL, 2UL, 1, false, 0f, "c");
         Check(a != b && a.StartsWith("1:"), "ids unique and prefixed with the payer: " + a + " " + b);
     }
 }

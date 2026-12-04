@@ -178,10 +178,12 @@ Everyone installs the zip and the patched framework, then you host or join on th
 - T2 Grab a respawning floor item and a respawning coin. The host doesn't see a change.
 - T3 A normal dropped item still goes through the host and disappears for everyone.
 - T4 Recycle, leave credit in the machine and close it. You're paid once, and the note shows.
+- T4b The host leaves credit in a machine and saves. A guest joins and opens it. No payout to the guest.
 - T5 Bank: OC→RM and RM→OC both work.
 - T6 A bank that only does deposits refuses with the note.
 - T7 Choosing a loan or account option is refused with the note; the wallet is unchanged.
 - T8 `/pay` guest→host and host→guest. `/pay` with too much, a wrong name or yourself gives a note.
+- T8b `/pay x 0.5 rm`: both balances change by exactly 0.5. `/pay x 0.05 rm` is refused (steps of 0.1).
 - T9 `/pay` to a player on the main menu is refunded after about 30 s.
 - T10 The guest quits and rejoins. Money and items are kept.
 - Send `BepInEx\logs\obenseuer.coop.log` from both players.

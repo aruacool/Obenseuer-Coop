@@ -11,7 +11,9 @@ internal static class PayCommand
     public const double MaxOc = 1000000;
     public const double MaxRm = 100000;
 
-    // "<name> <amount> [rm]"; the name may contain spaces. OC is whole numbers, RM keeps 2 decimals.
+    // "<name> <amount> [rm]"; the name may contain spaces. OC is whole numbers. RM goes in steps of 0.1,
+    // because the game keeps RM as whole tenths (Money.rMoneyAmount); anything finer would be rounded
+    // separately on each side and create or destroy money.
     public static bool TryParse(string rest, out string name, out double amount, out bool real, out string error)
     {
         name = null;
@@ -33,9 +35,14 @@ internal static class PayCommand
             error = "The amount must be a number. " + Usage;
             return false;
         }
-        if (real) value = Math.Round(value, 2, MidpointRounding.AwayFromZero);
+        if (real && Math.Abs(value * 10 - Math.Round(value * 10)) > 1e-9)
+        {
+            error = "RM goes in steps of 0.1.";
+            return false;
+        }
+        if (real) value = Math.Round(value, 1);
         double max = real ? MaxRm : MaxOc;
-        double min = real ? 0.01 : 1;
+        double min = real ? 0.1 : 1;
         if (value < min || value > max)
         {
             error = "The amount must be between " + min.ToString(CultureInfo.InvariantCulture) + " and " + max.ToString(CultureInfo.InvariantCulture) + (real ? " RM." : " OC.");
@@ -54,7 +61,7 @@ internal static class PayCommand
 
     public static string Format(double amount, bool real)
     {
-        return (real ? amount.ToString("0.##", CultureInfo.InvariantCulture) + " RM" : amount.ToString("0", CultureInfo.InvariantCulture) + " OC");
+        return (real ? amount.ToString("0.#", CultureInfo.InvariantCulture) + " RM" : amount.ToString("0", CultureInfo.InvariantCulture) + " OC");
     }
 }
 
@@ -115,6 +122,8 @@ internal sealed class PayPending
     public bool Real;
     public int Attempts;
     public float NextAt;
+    // Where the money was taken from (host + world); a refund is only applied in the same place.
+    public string Context;
 }
 
 internal sealed class PayLedger
@@ -127,9 +136,10 @@ internal sealed class PayLedger
     private readonly Queue<string> seenOrder = new Queue<string>();
     private int seq;
 
-    public string Begin(ulong me, ulong to, double amount, bool real, float now)
+    public string Begin(ulong me, ulong to, double amount, bool real, float now, string context)
     {
         PayPending p = new PayPending();
+        p.Context = context;
         p.Id = me.ToString(CultureInfo.InvariantCulture) + ":" + (++seq).ToString(CultureInfo.InvariantCulture) + ":" + Environment.TickCount.ToString(CultureInfo.InvariantCulture);
         p.To = to;
         p.Amount = amount;

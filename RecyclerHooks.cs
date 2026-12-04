@@ -19,7 +19,10 @@ internal static class RecyclerHooks
         {
             MethodBase close = AccessTools.Method(typeof(BottleRecyclingPanel), "Close", new[] { typeof(BottleRecycling) });
             if (close == null) throw new MissingMethodException("BottleRecyclingPanel", "Close");
+            MethodBase open = AccessTools.Method(typeof(BottleRecyclingPanel), "Open", new[] { typeof(BottleRecycling) });
+            if (open == null) throw new MissingMethodException("BottleRecyclingPanel", "Open");
             payoutField = AccessTools.Field(typeof(BottleRecyclingPanel), "currentCoroutine");
+            harmony.Patch(open, prefix: new HarmonyMethod(typeof(RecyclerHooks), "OpenPrefix"));
             harmony.Patch(close, prefix: new HarmonyMethod(typeof(RecyclerHooks), "ClosePrefix"));
             installed = true;
             return true;
@@ -29,6 +32,23 @@ internal static class RecyclerHooks
             CoopLog.Once("RecyclerHooks.Install", e);
             harmony.UnpatchSelf();
             return false;
+        }
+    }
+
+    // The machine's credit is saved with the host's world, so credit a guest finds on open is the host's,
+    // never the guest's (a guest's own credit is always paid out on close). It is cleared before the
+    // panel shows it, or every guest would be paid the host's credit on every join.
+    public static void OpenPrefix(BottleRecycling bottleRecycling)
+    {
+        try
+        {
+            if (!GuestSession.InHostWorld || bottleRecycling == null || bottleRecycling.bottleRecyclingMoney <= 0) return;
+            CoopLog.Log.Info("coop: recycler: cleared " + bottleRecycling.bottleRecyclingMoney + " OC of the host's saved credit on this guest's copy of the machine");
+            bottleRecycling.bottleRecyclingMoney = 0;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("RecyclerHooks.Open", e);
         }
     }
 
