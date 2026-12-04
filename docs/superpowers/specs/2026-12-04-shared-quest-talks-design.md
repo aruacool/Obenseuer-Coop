@@ -98,3 +98,12 @@ A missed quest talk (wired some other way) just plays solo, with the quest synce
 - 30 seconds to answer; 120 seconds of silence ends a mirror.
 - Watchers can't leave a group talk halfway (see Non-goals).
 - One group talk at a time in the lobby.
+
+## As built in 0.12.2-dtail.8 (differences from the design above)
+- **The Yes/No box is the mod's own** (`GroupTalkPrompt`, styled like `CoopAlert`, Y joins and N declines, with buttons too). The game's `ConfirmationNotification` only exists inside shop screens (`ShopBaseUI.notification`), which may be inactive.
+- **`Condition_` calls are not used for detection.** `TaskItem` has no link to its task. Hand-ins fire relays with `EditTask` anyway. Each dialogue entry's own `onExecute` UnityEvent is scanned too.
+- **The group id is the starter's random request id.** The host runs one vote or talk at a time.
+- **Gate:** `GroupTalkClient.Gate` runs first in `GuestGateHooks.DialoguePrefix` (the `InteractableTalk.Interact` prefix), for both host and guests. An approved NPC passes for 15 s, which covers a guest's extra `TREQ`/`TOK` round trip.
+- **Capture:** postfixes on `StandardDialogueUI.ShowSubtitle`/`ShowResponses`, and a prefix on `OnClick`. Player lines are sent with an empty NPC key.
+- **Mirror:** lines and answers are drawn on `defaultNPCSubtitlePanel`/`defaultPCSubtitlePanel`/`defaultMenuPanel` with built `Subtitle`/`Response` objects. If the menu can't be drawn, the answers are shown as one line instead. A picked answer is shown as a player line, and an identical echoed player line is skipped.
+- **Quest permission:** `GroupTalkClient.StarterMayStart` (guest side) and `GroupTalkHost.LetsStart` (host side, live plus 15 s grace) lift "only the host starts quests" for the starter only.
