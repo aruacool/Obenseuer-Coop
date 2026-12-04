@@ -128,6 +128,7 @@ internal static class LookPin
             {
                 appliedScene = scene;
                 CoopLog.Log.Info("look pin: the pinned look was written to the local body in " + SceneName());
+                OwnBody.HideAgain("the look pin rebuilt the body");
                 return;
             }
             CoopLog.Once("LookPin.refused", "PlayerLook.Apply did not write the pinned look, it is retried every " + RetryInterval + " s");

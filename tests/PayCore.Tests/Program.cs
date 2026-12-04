@@ -28,6 +28,7 @@ internal static class Program
         Run("Backstory_LoopStops", Backstory_LoopStops);
         Run("Backstory_NoQuestions_OneRandomAddiction", Backstory_NoQuestions_OneRandomAddiction);
         Run("Pause_InCoop_TimeKeepsRunning", Pause_InCoop_TimeKeepsRunning);
+        Run("OwnBody_HiddenInFirstPerson", OwnBody_HiddenInFirstPerson);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -271,5 +272,14 @@ internal static class Program
         Check(PausePolicy.AfterOpen(true, 1f, 0f) == 1f, "the ESC menu stopped time in co-op");
         Check(PausePolicy.AfterOpen(true, 3f, 0f) == 3f, "a faster game speed was not kept in co-op");
         Check(PausePolicy.AfterOpen(false, 1f, 0f) == 0f, "single player no longer pauses");
+    }
+    // The game hides the player's own body in first person once, when the view changes; a look written to
+    // the body later (the co-op look pin) rebuilds its parts visible, so players saw their own model.
+    private static void OwnBody_HiddenInFirstPerson()
+    {
+        Check(OwnBodyPolicy.ShouldHide(true, false, 12), "a visible own body in first person was left visible");
+        Check(!OwnBodyPolicy.ShouldHide(true, false, 0), "an already hidden body was hidden again");
+        Check(!OwnBodyPolicy.ShouldHide(false, false, 12), "the body was hidden in third person");
+        Check(!OwnBodyPolicy.ShouldHide(true, true, 12), "the body was hidden while the game had taken the controls (chair, ladder)");
     }
 }

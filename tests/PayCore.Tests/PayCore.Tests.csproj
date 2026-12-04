@@ -12,5 +12,6 @@
     <Compile Include="../../TripRoute.cs" />
     <Compile Include="../../Backstory.cs" />
     <Compile Include="../../PausePolicy.cs" />
+    <Compile Include="../../OwnBodyPolicy.cs" />
   </ItemGroup>
 </Project>
