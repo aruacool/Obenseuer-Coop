@@ -124,7 +124,7 @@ internal static class CoopDebug
     {
         if (!On("sess")) return;
         Write("[dbg:sess] ===== co-op session header: " + reason + " =====");
-        Write("[dbg:sess] mod " + Plugin.Version + " on " + Loader() + ", game build " + Core.GameBuild + ", scene " + Scene() + ", area " + Area());
+        Write("[dbg:sess] mod " + Plugin.LobbyVersion + " on " + Loader() + ", game build " + Core.GameBuild + ", scene " + Scene() + ", area " + Area());
         Write("[dbg:sess] steam " + Session.Me + ", role " + Role() + ", host " + Session.HostId + ", peers " + Peers());
         Write("[dbg:sess] debug enabled " + (enabled == null ? "?" : enabled.Value.ToString()) + ", verbose " + (verbose == null ? "?" : verbose.Value.ToString()) + ", systems " + (systems == null ? "?" : systems.Value) + ", toggle " + (toggleKey == null ? "?" : toggleKey.Value.ToString()) + ", cap " + LineCap);
         Write("[dbg:sess] timer scale " + TimerScale.Factor.ToString("0.###", Inv) + ", ready " + TimerScale.Ready);

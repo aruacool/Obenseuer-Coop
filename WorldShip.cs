@@ -362,7 +362,7 @@ internal static partial class WorldShip
             manifest.hostYaw = body.eulerAngles.y;
         }
         manifest.gameBuild = Core.GameBuild;
-        manifest.modVersion = Plugin.Version;
+        manifest.modVersion = Plugin.LobbyVersion;
         byte[] blob = Pack(manifest, names.ToArray(), data.ToArray());
         blobSize = blob.Length;
         transfer = NetBlob.Send(guest, Plugin.PluginGuid, BlobName, blob);

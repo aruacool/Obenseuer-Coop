@@ -48,7 +48,9 @@ internal static class PowerSync
         {
             bool ok = CorePatcher.Postfix(typeof(CraftingBase), "SetPowerSourceStatus", typeof(PowerSync), "StationChanged", Plugin.PluginGuid);
             ok &= CorePatcher.Postfix(typeof(PowerSource), "FuelStateChange", typeof(PowerSync), "FuelChanged", Plugin.PluginGuid);
+#pragma warning disable 0618
             ok &= CorePatcher.Postfix(typeof(FurnitureStats), "setPower", typeof(PowerSync), "GridChanged", Plugin.PluginGuid);
+#pragma warning restore 0618
             if (ok) CoopLog.Log.Info("coop: live station power hooks installed");
             else CoopLog.Log.Error("coop: some live power hooks were refused, polling remains active");
         }

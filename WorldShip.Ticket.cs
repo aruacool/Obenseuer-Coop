@@ -143,7 +143,7 @@ internal static partial class WorldShip
         manifest.worldId = "0123456789abcdef";
         manifest.hostScene = "Open Sewer Tenement";
         manifest.gameBuild = Core.GameBuild;
-        manifest.modVersion = Plugin.Version;
+        manifest.modVersion = Plugin.LobbyVersion;
         return manifest;
     }
 

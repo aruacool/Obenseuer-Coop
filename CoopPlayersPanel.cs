@@ -36,7 +36,7 @@ internal static class CoopPlayersPanel
     private static readonly Color AmberDot = new Color(0.886f, 0.573f, 0.325f, 1f);
     private static readonly GUIContent HostTag = new GUIContent("(host)");
     private static readonly GUIContent YouTag = new GUIContent("(you)");
-    private static readonly GUIContent VersionContent = new GUIContent("Co-op " + Plugin.Version);
+    private static readonly GUIContent VersionContent = new GUIContent("Co-op " + Plugin.LobbyVersion);
     private static readonly GUIContent CloseTag = new GUIContent("Close (F9)");
     private static readonly List<ulong> memberIds = new List<ulong>();
     private static readonly List<RowData> rows = new List<RowData>();

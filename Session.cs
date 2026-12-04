@@ -165,7 +165,7 @@ internal static partial class Session
         hostRequested = true;
         notice = "";
         CoopAlert.Clear();
-        return Lobby.Host(GameTag, Plugin.Version, MaxMembers, false);
+        return Lobby.Host(GameTag, Plugin.LobbyVersion, MaxMembers, false);
     }
 
     internal static bool RefuseHosting()
@@ -183,7 +183,7 @@ internal static partial class Session
         notice = "";
         menuPending = false;
         CoopAlert.Clear();
-        bool ok = Lobby.Join(lobby, GameTag, Plugin.Version);
+        bool ok = Lobby.Join(lobby, GameTag, Plugin.LobbyVersion);
         if (ok) ResetHost();
         return ok;
     }
