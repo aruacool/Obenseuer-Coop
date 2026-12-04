@@ -190,7 +190,7 @@ internal static class ContainerWire
     public static string ContentHash(Storage storage, string key)
     {
         bool locked = storage != null && storage._Lock != null && storage._Lock.Locked;
-        return Hex8(Hash(StateText(storage, key) + (locked ? "|L1" : "|L0")));
+        return Hex8(Hash(StateText(storage, key) + TradeState.HashPart(storage) + (locked ? "|L1" : "|L0")));
     }
 
     private static string Hex8(ulong hash)
@@ -296,16 +296,34 @@ internal static class ContainerWire
 
     public static string Capture(Storage storage, string key)
     {
-        return StationState.Wrap(storage, key, CaptureStorage(storage, key));
+        return TradeState.Wrap(storage, StationState.Wrap(storage, key, CaptureStorage(storage, key)));
     }
 
     public static bool Apply(Storage storage, string key, string json)
     {
+        string tradeText;
+        string inner = TradeSnapshot.Unwrap(json, out tradeText);
+        if (inner == null)
+        {
+            CoopLog.Log.Error("coop: a trade counter state for " + key + " was broken and was refused");
+            return false;
+        }
+        TradeSnapshot trade;
+        if (!TradeState.Parse(storage, tradeText, out trade))
+        {
+            CoopLog.Log.Error("coop: the trader cash in the state for " + key + " was not valid, the state was refused");
+            return false;
+        }
         string[] rest;
-        string plain = StationState.StoragePart(json, out rest);
+        string plain = StationState.StoragePart(inner, out rest);
         string before = rest == null ? null : CaptureStorage(storage, key);
         bool ok = ApplyStorage(storage, key, plain);
-        if (!ok || rest == null) return ok;
+        if (!ok) return false;
+        if (rest == null)
+        {
+            TradeState.Apply(storage, trade);
+            return true;
+        }
         if (StationState.ApplyRest(storage, key, rest))
         {
             PowerSync.StationChanged(StationState.StationOf(storage));

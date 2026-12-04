@@ -29,6 +29,11 @@ internal static class Program
         Run("Backstory_NoQuestions_OneRandomAddiction", Backstory_NoQuestions_OneRandomAddiction);
         Run("Pause_InCoop_TimeKeepsRunning", Pause_InCoop_TimeKeepsRunning);
         Run("OwnBody_HiddenInFirstPerson", OwnBody_HiddenInFirstPerson);
+        Run("TradeSnapshot_RoundTrip", TradeSnapshot_RoundTrip);
+        Run("TradeSnapshot_RejectsBadText", TradeSnapshot_RejectsBadText);
+        Run("TradeSnapshot_WrapsStorage", TradeSnapshot_WrapsStorage);
+        Run("TradeSnapshot_HashPart", TradeSnapshot_HashPart);
+        Run("TradeSnapshot_ProgressNames", TradeSnapshot_ProgressNames);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -275,6 +280,63 @@ internal static class Program
     }
     // The game hides the player's own body in first person once, when the view changes; a look written to
     // the body later (the co-op look pin) rebuilds its parts visible, so players saw their own model.
+    private static void TradeSnapshot_RoundTrip()
+    {
+        TradeSnapshot plain = new TradeSnapshot { Money = 1234.57f, Balance = -310 };
+        TradeSnapshot back = TradeSnapshot.Decode(plain.Encode());
+        Check(back != null, "a valid snapshot did not decode");
+        Check(back.Money == 1234.57f, "the trader cash changed on the way: " + back.Money);
+        Check(back.Balance == -310, "the trade balance changed on the way: " + back.Balance);
+        Check(!back.HasFurniture, "a counter with no furniture shop came back with one");
+        TradeSnapshot furn = new TradeSnapshot { Money = 0f, Balance = 7, HasFurniture = true, FurnitureOc = 450, FurnitureRm = 12 };
+        TradeSnapshot furnBack = TradeSnapshot.Decode(furn.Encode());
+        Check(furnBack != null && furnBack.HasFurniture && furnBack.FurnitureOc == 450 && furnBack.FurnitureRm == 12, "the furniture shop cash was lost");
+    }
+
+    private static void TradeSnapshot_RejectsBadText()
+    {
+        Check(TradeSnapshot.Decode(null) == null, "null decoded");
+        Check(TradeSnapshot.Decode("") == null, "empty text decoded");
+        Check(TradeSnapshot.Decode("v2|1|0|0|0|0") == null, "an unknown version decoded");
+        Check(TradeSnapshot.Decode("v1|1|0|0|0") == null, "a short snapshot decoded");
+        Check(TradeSnapshot.Decode("v1|NaN|0|0|0|0") == null, "NaN cash decoded");
+        Check(TradeSnapshot.Decode("v1|Infinity|0|0|0|0") == null, "infinite cash decoded");
+        Check(TradeSnapshot.Decode("v1|-5|0|0|0|0") == null, "negative cash decoded");
+        Check(TradeSnapshot.Decode("v1|5|0|0|-1|0") == null, "negative furniture cash decoded");
+        Check(TradeSnapshot.Decode("v1|5|x|0|0|0") == null, "a broken balance decoded");
+    }
+
+    private static void TradeSnapshot_WrapsStorage()
+    {
+        string json = "{\"slots\":[1,2,3]}\nline two";
+        string snap = new TradeSnapshot { Money = 50f, Balance = 3 }.Encode();
+        string wrapped = TradeSnapshot.Wrap(json, snap);
+        Check(TradeSnapshot.IsWrapped(wrapped), "a wrapped state was not recognised");
+        string outSnap;
+        string outJson = TradeSnapshot.Unwrap(wrapped, out outSnap);
+        Check(outJson == json, "the storage json changed in the wrap");
+        Check(outSnap == snap, "the snapshot changed in the wrap");
+        string plainSnap;
+        Check(TradeSnapshot.Unwrap(json, out plainSnap) == json && plainSnap == null, "a plain storage state was not passed through");
+        string badSnap;
+        Check(TradeSnapshot.Unwrap(TradeSnapshot.Mark + "!!notbase64", out badSnap) == null, "a broken wrap was accepted");
+    }
+
+    private static void TradeSnapshot_HashPart()
+    {
+        Check(new TradeSnapshot { Money = 12.345f, Balance = 4 }.HashPart() == "|T:1235:4", "the hash part was " + new TradeSnapshot { Money = 12.345f, Balance = 4 }.HashPart());
+        Check(new TradeSnapshot { Money = 1f, Balance = 0, HasFurniture = true, FurnitureOc = 9, FurnitureRm = 2 }.HashPart() == "|T:100:0:9:2", "the furniture cash is not in the hash part");
+        Check(new TradeSnapshot { Money = 1f }.HashPart() != new TradeSnapshot { Money = 1.01f }.HashPart(), "a cash change of one cent did not change the hash part");
+    }
+
+    private static void TradeSnapshot_ProgressNames()
+    {
+        string name = TradeSnapshot.ProgressName("coopc-abc-1f2e");
+        Check(TradeSnapshot.IsProgressName(name), "a progress blob name was not recognised");
+        Check(!TradeSnapshot.IsProgressName("coopc-abc-1f2e"), "a final state blob name was taken for progress");
+        Check(!TradeSnapshot.IsProgressName(null), "null was taken for progress");
+    }
+
     private static void OwnBody_HiddenInFirstPerson()
     {
         Check(OwnBodyPolicy.ShouldHide(true, false, 12), "a visible own body in first person was left visible");

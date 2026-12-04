@@ -73,6 +73,7 @@ public class Plugin : BaseUnityPlugin
         GuestGateHooks.Install();
         if (!RecyclerHooks.Install()) CoopLog.Log.Error("the recycler hooks did not install, a guest's leftover recycler credit is not paid out on close");
         if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
+        if (!TradeHooks.Install()) CoopLog.Log.Error("the trade counter hooks did not install, trade counters are not shared and a guest's counter stays their own");
         if (!NoPauseHooks.Install()) CoopLog.Log.Error("the pause hooks did not install, the ESC menu still stops time in co-op");
         if (!ShopLocal.Install()) CoopLog.Log.Error("the shop hooks did not install, a guest cannot pick up market checkout goods and shop purchases reach the host only with the next periodic save");
         if (!DeveloperConsoleHooks.Install()) CoopLog.Log.Error("the developer console guard did not install, a guest can still run console commands");
@@ -133,6 +134,7 @@ public class Plugin : BaseUnityPlugin
         if (Config.Bind("Debug", "TalkSelfCheck", false, "Resolves the guest talk hook targets at start and logs the result.").Value) CoopLog.Log.Info("coop: " + TalkHooks.SelfCheck());
         if (Config.Bind("Debug", "GuestGateSelfCheck", false, "Resolves every M8 guest gate hook target at start and logs the result.").Value) GuestGateHooks.SelfCheck();
         if (Config.Bind("Debug", "ContainerSelfCheck", false, "Resolves every M7 container hook target at start and logs the result.").Value) CoopLog.Log.Info("coop: " + ContainerHooks.SelfCheck());
+        if (Config.Bind("Debug", "TradeSelfCheck", false, "Resolves every trade counter hook target at start and logs the result.").Value) CoopLog.Log.Info("coop: " + TradeHooks.SelfCheck());
         if (Config.Bind("Debug", "ShopSelfCheck", false, "Resolves every shop hook target at start and logs the result.").Value) CoopLog.Log.Info("coop: " + ShopHooks.SelfCheck());
         if (Config.Bind("Debug", "CraftSelfCheck", false, "Resolves every M7 station craft hook target at start and logs the result.").Value) CoopLog.Log.Info("coop: " + CraftHooks.SelfCheck());
         if (Config.Bind("Debug", "TrainSelfCheck", false, "Resolves every mine train hook target at start and logs the result.").Value) CoopLog.Log.Info("coop: " + TrainHooks.SelfCheck());

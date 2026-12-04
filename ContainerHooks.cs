@@ -102,8 +102,13 @@ internal static class ContainerHooks
             if (modId != ContainerWire.ModId || !ContainerWire.IsBlobName(name)) return;
             string json = ContainerWire.Text(data);
             if (json == null) return;
-            if (FreeRoam.IAmAuthority) ContainerHost.OnState(peer, name, json);
-            else ContainerGuest.OnState(peer, name, json);
+            bool progress = TradeSnapshot.IsProgressName(name);
+            if (FreeRoam.IAmAuthority)
+            {
+                if (progress) ContainerHost.OnProgress(peer, name, json);
+                else ContainerHost.OnState(peer, name, json);
+            }
+            else if (!progress) ContainerGuest.OnState(peer, name, json);
         }
         catch (Exception e)
         {

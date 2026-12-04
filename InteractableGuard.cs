@@ -279,8 +279,8 @@ internal static class InteractableGuard
         Add(table, HandledKind, "BaseShop", "GuestGateHooks owns the shop menu");
         Add(table, HandledKind, "FurnitureCrafting", "its Interact opens the shop menu, which GuestGateHooks gates");
         Add(table, HandledKind, "MarketShop", "GuestGateHooks owns the market shop");
-        Add(table, HandledKind, "Trade", "GuestGateHooks owns the trade menu");
-        Add(table, HandledKind, "TradeSpecial", "GuestGateHooks owns the trade menu (Trade)");
+        Add(table, HandledKind, "Trade", "TradeHooks owns the shared trade counter");
+        Add(table, HandledKind, "TradeSpecial", "TradeHooks owns the shared trade counter (Trade)");
         Add(table, HandledKind, "FurnitureShop", "GuestGateHooks owns the shop menu (BaseShop)");
         Add(table, HandledKind, "TrainShop", "GuestGateHooks owns the shop menu (BaseShop)");
         Add(table, HandledKind, "InteractableTicketMachine", "GuestGateHooks owns the ticket machine");

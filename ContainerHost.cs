@@ -29,6 +29,7 @@ internal static partial class ContainerHost
         public bool Closed;
         public bool Final;
         public string Json;
+        public string Progress;
         public string LockId;
         public string OpenHash;
         public float TouchedAt;
@@ -168,6 +169,29 @@ internal static partial class ContainerHost
         }
     }
 
+    public static void OnProgress(ulong from, string name, string json)
+    {
+        try
+        {
+            if (!Active || json == null) return;
+            string final = TradeSnapshot.FinalName(name);
+            foreach (KeyValuePair<string, Held> pair in locks)
+            {
+                Held held = pair.Value;
+                if (held.Craft || held.Closed || held.Holder != from || held.LockId == null) continue;
+                if (ContainerWire.BlobNameOf(held.Key, held.LockId) != final) continue;
+                held.Progress = json;
+                held.TouchedAt = Time.unscaledTime;
+                if (CoopDebug.On("cont")) CoopDebug.Event("cont", held.Key, "trade progress arrived from " + from + " under lock " + held.LockId);
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("ContainerHost.OnProgress", e);
+        }
+    }
+
     public static bool GuestHolds(Storage storage)
     {
         if (!Active || storage == null) return false;
@@ -243,8 +267,16 @@ internal static partial class ContainerHost
             }
             for (int i = 0; i < stale.Count; i++)
             {
-                CoopLog.Log.Info("coop: container " + stale[i] + " released, the holder left");
-                Release(stale[i], false);
+                // A trade counter keeps what the guest traded before leaving: the money already moved on their side.
+                Held held;
+                bool keep = locks.TryGetValue(stale[i], out held) && !held.Craft && held.Progress != null;
+                if (keep && !held.Final)
+                {
+                    held.Json = held.Progress;
+                    held.Final = true;
+                }
+                CoopLog.Log.Info("coop: container " + stale[i] + " released, the holder left" + (keep ? ", the trades made so far are kept" : ""));
+                Release(stale[i], keep);
             }
         }
         catch (Exception e)
@@ -348,7 +380,7 @@ internal static partial class ContainerHost
             Deny(from, m.ReqId, "in use");
             return;
         }
-        if (storage.StorageOwner != null && storage.StorageOwner.ID > 1 && !storage.PermissionToTake)
+        if (storage.StorageOwner != null && storage.StorageOwner.ID > 1 && !storage.PermissionToTake && TradeState.TradeOf(storage) == null)
         {
             Deny(from, m.ReqId, "the owner does not allow it");
             return;
@@ -421,7 +453,7 @@ internal static partial class ContainerHost
     {
         Storage storage = Resolve(key);
         if (storage == null || (storage._Lock != null && storage._Lock.Locked)) return false;
-        if (storage.StorageOwner != null && storage.StorageOwner.ID > 1 && !storage.PermissionToTake) return false;
+        if (storage.StorageOwner != null && storage.StorageOwner.ID > 1 && !storage.PermissionToTake && TradeState.TradeOf(storage) == null) return false;
         CraftingBase panel = storage.GetComponent<CraftingBase>() ?? storage.GetComponentInParent<CraftingBase>();
         return panel == null || CraftingBase.currentCraftingBase != panel;
     }
@@ -474,7 +506,7 @@ internal static partial class ContainerHost
                 CoopLog.Log.Error("coop: the state of container " + key + " arrived but the container is gone");
                 reason = "the container is gone";
             }
-            else if (held.OpenHash != null && StationState.StationOf(storage) == null && HostHash(storage, key) != held.OpenHash)
+            else if (held.OpenHash != null && StationState.StationOf(storage) == null && TradeState.TradeOf(storage) == null && HostHash(storage, key) != held.OpenHash)
             {
                 CoopLog.Log.Info("coop: the contents of container " + key + " changed while the guest held it, the state was refused");
                 reason = "The container changed while you had it open";

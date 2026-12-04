@@ -144,7 +144,7 @@ internal static partial class ContainerGuest
     {
         try
         {
-            running.ExitExternally();
+            EndPanel(running);
         }
         catch (Exception e)
         {

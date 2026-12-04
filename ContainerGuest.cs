@@ -265,6 +265,7 @@ internal static partial class ContainerGuest
             Live();
             Outcomes();
             RetryRemainders();
+            TradeTick();
             if (pendingKey == null || Time.unscaledTime - pendingAt < StateTimeout) return;
             string key = pendingKey;
             string lockId = pendingLockId;
@@ -327,6 +328,7 @@ internal static partial class ContainerGuest
         string lockId = pendingLockId;
         bool force = pendingForce;
         string json = pendingJson;
+        Trade trade = TakePendingTrade(storage);
         ClearPending();
         if (storage == null) return;
         if (!ContainerWire.Apply(storage, key, json))
@@ -341,13 +343,26 @@ internal static partial class ContainerGuest
         open = storage;
         openKey = key;
         openLockId = lockId;
-        OpenSnapshot(storage);
+        if (trade == null) OpenSnapshot(storage);
+        else
+        {
+            // A trade moves money with the items, so the item-only undo on a refused close does not apply to it.
+            openSnap = null;
+            liveSnap = null;
+            invSnap = null;
+            ResetProgress();
+        }
         if (CoopDebug.On("cont")) CoopDebug.Event("cont", key, "opened under lock " + lockId);
         touchAt = Time.unscaledTime;
         reentry = true;
         try
         {
-            storage.EnterExternally(force);
+            if (trade != null)
+            {
+                tradeReentry = true;
+                trade.StartTrade();
+            }
+            else storage.EnterExternally(force);
         }
         catch (Exception e)
         {
@@ -364,6 +379,7 @@ internal static partial class ContainerGuest
         finally
         {
             reentry = false;
+            tradeReentry = false;
         }
     }
 
@@ -380,7 +396,7 @@ internal static partial class ContainerGuest
     {
         Storage running = open;
         if (running == null) return;
-        running.ExitExternally();
+        EndPanel(running);
     }
 
     private static void SendClose(string key, Storage storage, string lockId, Delta delta)
@@ -502,6 +518,8 @@ internal static partial class ContainerGuest
         liveSnap = null;
         touchAt = 0f;
         reentry = false;
+        tradeReentry = false;
+        ResetProgress();
     }
 
     private static void ClearPending()
@@ -514,6 +532,7 @@ internal static partial class ContainerGuest
         pendingOpen = false;
         pendingJson = null;
         pendingAt = 0f;
+        pendingTrade = null;
     }
 
     public static bool AnyOpen()
