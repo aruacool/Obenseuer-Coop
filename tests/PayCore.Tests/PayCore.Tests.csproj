@@ -9,5 +9,6 @@
     <Compile Include="../../PayCore.cs" />
     <Compile Include="../../BackgroundPolicy.cs" />
     <Compile Include="../../StallClock.cs" />
+    <Compile Include="../../TripRoute.cs" />
   </ItemGroup>
 </Project>

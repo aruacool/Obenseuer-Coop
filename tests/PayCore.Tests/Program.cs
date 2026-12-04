@@ -21,6 +21,7 @@ internal static class Program
         Run("Background_ForcedInLobby_RestoredAfter", Background_ForcedInLobby_RestoredAfter);
         Run("Background_AlreadyOn_LeftAlone", Background_AlreadyOn_LeftAlone);
         Run("Stall_NotCountedAsHostSilence", Stall_NotCountedAsHostSilence);
+        Run("Trip_DoorIntoHostScene_UsesTheDoor", Trip_DoorIntoHostScene_UsesTheDoor);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -181,5 +182,15 @@ internal static class Program
         Check(StallClock.Shift(100f, 108f, 108.5f) == 100f, "a normal frame moved the host's last packet");
         Check(StallClock.Shift(-1000f, 108f, 130f) == -1000f, "a host never heard from was marked as heard");
         Check(StallClock.Shift(100f, -1f, 130f) == 100f, "the first tick was treated as a stall");
+    }
+    // Leaving the O Market for the tenement the host stood in put the guest next to the host, not at the
+    // market door: a trip into the host's own scene was always sent as "follow the host".
+    private static void Trip_DoorIntoHostScene_UsesTheDoor()
+    {
+        Check(TripRoute.ByEntry("Open Sewer Tenement", "Open Sewer Tenement", "Market_Main"), "a door into the host's scene placed the guest at the host");
+        Check(!TripRoute.ByEntry("Open Sewer Tenement", "Open Sewer Tenement", ""), "a trip with no door did not follow the host");
+        Check(!TripRoute.ByEntry("Open Sewer Tenement", "Open Sewer Tenement", "NONE"), "the NONE entry was treated as a door");
+        Check(!TripRoute.ByEntry("Open Sewer Tenement", "Open Sewer Tenement", null), "a missing entry was treated as a door");
+        Check(TripRoute.ByEntry("Interior Tenement O Market", "Open Sewer Tenement", ""), "a trip to another scene did not use the scene's entry");
     }
 }

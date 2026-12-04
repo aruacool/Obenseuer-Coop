@@ -321,7 +321,7 @@ internal static partial class FreeRoam
         trips.RemoveAt(0);
         if (!Session.Peers.Contains(t.Guest)) return;
         string here = GameRefs.AreaId;
-        bool ok = string.Equals(t.Scene, here, StringComparison.Ordinal) ? WorldShip.SendFollow(t.Guest) : WorldShip.SendGoto(t.Guest, t.Scene, t.Entry);
+        bool ok = TripRoute.ByEntry(t.Scene, here, t.Entry) ? WorldShip.SendGoto(t.Guest, t.Scene, t.Entry) : WorldShip.SendFollow(t.Guest);
         if (!ok && WorldShip.Deferred) { trips.Insert(0, t); return; }
         if (!ok) Session.Send(t.Guest, Channel, "GOERR|" + Cut(WorldShip.Refusal), true);
         else TripStarted(t.Guest, t.Scene);
