@@ -89,6 +89,12 @@ internal static class ItemWire
         return string.Format(Inv, "IGIVE|{0}|{1}|{2}|", reqId, itemId, amount) + CleanMeta(meta);
     }
 
+    // The authority took a package or glow out of the world for this guest, who now opens it locally.
+    public static string Take(int reqId)
+    {
+        return string.Format(Inv, "ITAKE|{0}", reqId);
+    }
+
     public static string Money(int reqId, bool real, float amount)
     {
         return string.Format(Inv, "IMONEY|{0}|{1}|{2}", reqId, real ? 1 : 0, amount.ToString("F2", Inv));
@@ -192,6 +198,8 @@ internal static class ItemWire
                 return f.Length == 5 && Int(f[1], 1, MaxReqId, out m.ReqId) && Int(f[2], MinItemId, MaxItemId, out m.ItemId) && Int(f[3], 1, MaxAmount, out m.Amount) && Meta(f[4], out m.Meta);
             case "IMONEY":
                 return f.Length == 4 && Int(f[1], 1, MaxReqId, out m.ReqId) && Flag(f[2], out m.Real) && Cash(f[3], out m.X);
+            case "ITAKE":
+                return f.Length == 2 && Int(f[1], 1, MaxReqId, out m.ReqId);
             case "GACK":
                 return f.Length >= 2 && Int(f[1], 1, MaxReqId, out m.ReqId);
             case "GONE":

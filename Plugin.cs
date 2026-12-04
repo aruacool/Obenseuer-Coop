@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.6";
+    public const string LobbyVersion = "0.12.2-dtail.7";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -73,6 +73,7 @@ public class Plugin : BaseUnityPlugin
         GuestGateHooks.Install();
         if (!RecyclerHooks.Install()) CoopLog.Log.Error("the recycler hooks did not install, a guest's leftover recycler credit is not paid out on close");
         if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
+        if (!JournalSync.Install()) CoopLog.Log.Error("the note and recipe hooks did not install, notes and recipes stay with the player who got them");
         if (!TradeHooks.Install()) CoopLog.Log.Error("the trade counter hooks did not install, trade counters are not shared and a guest's counter stays their own");
         if (!NoPauseHooks.Install()) CoopLog.Log.Error("the pause hooks did not install, the ESC menu still stops time in co-op");
         if (!ShopLocal.Install()) CoopLog.Log.Error("the shop hooks did not install, a guest cannot pick up market checkout goods and shop purchases reach the host only with the next periodic save");
@@ -158,6 +159,7 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(BuildWire.Channel, OnBuild)) CoopLog.Log.Error("channel " + BuildWire.Channel + " is owned by another mod, base sync is off");
         if (!Session.Register(ContainerWire.Channel, OnContainer)) CoopLog.Log.Error("channel " + ContainerWire.Channel + " is owned by another mod, container sharing is off");
         if (!Session.Register(GuestProfile.Channel, GuestProfile.OnChannel)) CoopLog.Log.Error("channel " + GuestProfile.Channel + " is owned by another mod, guest profiles are off");
+        if (!Session.Register(JournalWire.Channel, JournalSync.Handle)) CoopLog.Log.Error("channel " + JournalWire.Channel + " is owned by another mod, notes and recipes are not shared");
         if (!Session.Register(ItemWire.Channel, OnItem)) CoopLog.Log.Error("channel " + ItemWire.Channel + " is owned by another mod, floor item sync is off");
         if (!Session.Register(TrainWire.Channel, OnTrain)) CoopLog.Log.Error("channel " + TrainWire.Channel + " is owned by another mod, train sync is off");
         if (ElevatorHooks.Ready && !Session.Register(ElevatorWire.Channel, OnElevator)) CoopLog.Log.Error("channel " + ElevatorWire.Channel + " is owned by another mod, elevator sync is off");
@@ -232,6 +234,7 @@ public class Plugin : BaseUnityPlugin
             Session.Tick();
             BackgroundRun.Tick();
             OwnBody.Tick();
+            JournalSync.Tick();
             CoopDebug.Tick();
             Shared.Tick();
             Publish();

@@ -28,6 +28,7 @@ internal static partial class ItemGuest
     private static int lastReqId = SeedReqId();
     private static Pending pending;
     private static bool applying;
+    private static bool taking;
 
     private enum Kind
     {
@@ -40,6 +41,7 @@ internal static partial class ItemGuest
         public int ReqId;
         public Kind Kind;
         public string Id;
+        public Collectible Item;
         public string Text;
         public ItemData Data;
         public int ItemId;
@@ -160,6 +162,9 @@ internal static partial class ItemGuest
                     break;
                 case "IMONEY":
                     OnMoney(m);
+                    break;
+                case "ITAKE":
+                    OnTake(m);
                     break;
                 case "ACK":
                     OnAck(m);
@@ -316,11 +321,51 @@ internal static partial class ItemGuest
     public static bool RefuseOther(Collectible item)
     {
         if (item is CollectibleItem || item is CollectibleCoin) return true;
+        if (taking) return true;
         if (GuestGate.Block(GuestGate.KindItem)) return false;
         if (!Shared) return true;
         if (ShopLocal.IsMarketGoods(item)) return true;
+        PickupWay way = SharedPickups.WayOf(item);
+        if (way == PickupWay.Local) return true;
+        if (way == PickupWay.Claim) return Claim(item);
         Notify(ItemWire.NotYet);
         return false;
+    }
+
+    // A package or glow is asked of the authority, which takes it out of the world; ITAKE then opens it here.
+    private static bool Claim(Collectible item)
+    {
+        bool shared = Shared;
+        try
+        {
+            if (!Active || pending != null)
+            {
+                Refused("pickup", item, !Active ? "the host item list for this scene has not arrived yet" : "another item request is still waiting for the host");
+                return false;
+            }
+            string id = IdOf(item);
+            if (id == null)
+            {
+                Refused("pickup", item, "the collectible has no synced id");
+                Notify(ItemWire.NotYet);
+                return false;
+            }
+            int reqId = ++lastReqId;
+            string text = ItemWire.ReqPick(reqId, GameRefs.AreaId, id);
+            if (CoopDebug.On("item")) CoopDebug.Event("item", "reqtake", "asked the host to take id " + id + " req " + reqId + " object " + item.name + " scene " + GameRefs.AreaId);
+            if (!Session.Send(FreeRoam.Authority, ItemWire.Channel, text, true))
+            {
+                Refused("pickup", item, "the request could not be sent to the host");
+                return false;
+            }
+            pending = new Pending { ReqId = reqId, Kind = Kind.Pick, Id = id, Item = item, Text = text, Attempts = 1, SentAt = Time.unscaledTime };
+            return false;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("ItemGuest.Claim", e);
+            return !shared;
+        }
     }
 
     private static void Refused(string kind, Collectible item, string reason)

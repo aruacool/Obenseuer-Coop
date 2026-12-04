@@ -266,7 +266,38 @@ internal static partial class ItemHost
             PickCoin(from, m, coin, scene);
             return;
         }
+        if (SharedPickups.WayOf(item) == PickupWay.Claim)
+        {
+            PickOther(from, m, item, scene);
+            return;
+        }
         Refuse(from, m.ReqId, ItemWire.NotYet);
+    }
+
+    // A package or glow: the authority only takes it out of the world; the guest opens it on their side.
+    private static void PickOther(ulong from, ItemMsg m, Collectible item, string scene)
+    {
+        if (!item.enabled || Spawned(item))
+        {
+            Refuse(from, m.ReqId, "already taken");
+            return;
+        }
+        string id = IdFor(item);
+        string name = item.name;
+        if (!Destroy(item))
+        {
+            Refuse(from, m.ReqId, "cannot take");
+            return;
+        }
+        string take = ItemWire.Take(m.ReqId);
+        string gone = ItemWire.Gone(scene, id);
+        Forget(item.gameObject, id);
+        Mark(id);
+        Enqueue(from, take, true);
+        RememberGrant(from, m.ReqId, take);
+        Broadcast(scene, gone);
+        Settle(from, m.ReqId, take, gone);
+        CoopLog.Log.Info("coop: " + name + " was taken out of the world for " + Session.DisplayName(from));
     }
 
     private static void PickItem(ulong from, ItemMsg m, CollectibleItem piece, string scene)

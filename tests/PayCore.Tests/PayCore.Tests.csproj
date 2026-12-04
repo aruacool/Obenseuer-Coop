@@ -14,5 +14,6 @@
     <Compile Include="../../PausePolicy.cs" />
     <Compile Include="../../OwnBodyPolicy.cs" />
     <Compile Include="../../TradeSnapshot.cs" />
+    <Compile Include="../../JournalWire.cs" />
   </ItemGroup>
 </Project>

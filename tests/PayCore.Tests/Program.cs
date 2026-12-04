@@ -34,6 +34,10 @@ internal static class Program
         Run("TradeSnapshot_WrapsStorage", TradeSnapshot_WrapsStorage);
         Run("TradeSnapshot_HashPart", TradeSnapshot_HashPart);
         Run("TradeSnapshot_ProgressNames", TradeSnapshot_ProgressNames);
+        Run("JournalWire_NoteRoundTrip", JournalWire_NoteRoundTrip);
+        Run("JournalWire_RecipeRoundTrip", JournalWire_RecipeRoundTrip);
+        Run("JournalWire_RejectsBadText", JournalWire_RejectsBadText);
+        Run("JournalWire_RecentKeys", JournalWire_RecentKeys);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -335,6 +339,46 @@ internal static class Program
         Check(TradeSnapshot.IsProgressName(name), "a progress blob name was not recognised");
         Check(!TradeSnapshot.IsProgressName("coopc-abc-1f2e"), "a final state blob name was taken for progress");
         Check(!TradeSnapshot.IsProgressName(null), "null was taken for progress");
+    }
+
+    private static void JournalWire_NoteRoundTrip()
+    {
+        string text = JournalWire.Note("Assets/Notes/Deekula/Letter 3.asset");
+        JournalMsg m;
+        Check(JournalWire.TryParse(text, out m), "a note message did not parse");
+        Check(m.Kind == JournalWire.KindNote && m.Path == "Assets/Notes/Deekula/Letter 3.asset", "the note path changed on the way: " + m.Path);
+        Check(JournalWire.Note("a|b") == null && JournalWire.Note("") == null && JournalWire.Note(null) == null, "a note path that cannot travel was built");
+    }
+
+    private static void JournalWire_RecipeRoundTrip()
+    {
+        JournalMsg m;
+        Check(JournalWire.TryParse(JournalWire.Recipe(412, false), out m) && m.Kind == JournalWire.KindRecipe && m.RecipeId == 412 && !m.Learned, "a collected recipe did not travel");
+        Check(JournalWire.TryParse(JournalWire.Recipe(0, true), out m) && m.RecipeId == 0 && m.Learned, "a learned recipe with id 0 did not travel");
+    }
+
+    private static void JournalWire_RejectsBadText()
+    {
+        JournalMsg m;
+        Check(!JournalWire.TryParse(null, out m), "null parsed");
+        Check(!JournalWire.TryParse("N|", out m), "an empty note path parsed");
+        Check(!JournalWire.TryParse("N|" + new string('x', 400), out m), "an over-long note path parsed");
+        Check(!JournalWire.TryParse("R|-1|0", out m), "a negative recipe id parsed");
+        Check(!JournalWire.TryParse("R|12|2", out m), "a bad learned flag parsed");
+        Check(!JournalWire.TryParse("R|12", out m), "a short recipe message parsed");
+        Check(!JournalWire.TryParse("X|1", out m), "an unknown kind parsed");
+    }
+
+    private static void JournalWire_RecentKeys()
+    {
+        RecentKeys keys = new RecentKeys(5f, 3);
+        Check(!keys.Seen("a", 0f), "a new key was taken as seen");
+        Check(keys.Seen("a", 4f), "a key inside the window was not seen");
+        Check(!keys.Seen("a", 10f), "a key past the window was still seen");
+        keys.Seen("b", 10f);
+        keys.Seen("c", 10f);
+        keys.Seen("d", 10f);
+        Check(keys.Count <= 3, "the recent keys grew past their cap: " + keys.Count);
     }
 
     private static void OwnBody_HiddenInFirstPerson()

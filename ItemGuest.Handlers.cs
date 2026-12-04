@@ -74,6 +74,43 @@ internal static partial class ItemGuest
         GuestProfile.AfterTransfer();
     }
 
+    private static void OnTake(ItemMsg m)
+    {
+        if (GrantAnswered(m.ReqId))
+        {
+            CoopLog.Log.Debug("item.take", "ignored a repeated answer to request " + m.ReqId);
+            SendGack(m.ReqId);
+            return;
+        }
+        Pending done = pending != null && pending.ReqId == m.ReqId && pending.Kind == Kind.Pick ? pending : null;
+        Collectible item = done == null ? null : (done.Item != null ? done.Item : Resolve(done.Id));
+        if (done != null) pending = null;
+        RememberGrant(m.ReqId);
+        if (item == null)
+        {
+            CoopLog.Log.Error("coop: the host took a package or glow for request " + m.ReqId + " but it is no longer here, nothing was opened");
+            SendGack(m.ReqId);
+            return;
+        }
+        taking = true;
+        try
+        {
+            item.Interact();
+            CoopLog.Log.Info("coop: opened " + item.name + " after the host took it out of the world");
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("ItemGuest.take", e);
+        }
+        finally
+        {
+            taking = false;
+        }
+        if (done != null) RemoveLocal(done.Id);
+        SendGack(m.ReqId);
+        GuestProfile.AfterTransfer();
+    }
+
     private static int AddSynced(int itemId, int amount, string text)
     {
         Item item = ItemDatabase.instance.FetchItemByID(itemId);
