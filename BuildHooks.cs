@@ -40,7 +40,7 @@ internal static class BuildHooks
         {
             if (GuestGate.Block(GuestGate.KindBuild)) return false;
             replicated = IsReplicatedArea();
-            if (!replicated) return true;
+            if (!replicated) return !HeldStoredPlace(__instance);
             return GuestPlace(__instance, ___currentpos);
         }
         catch (Exception e)
@@ -162,6 +162,18 @@ internal static class BuildHooks
         }
         BuildGuest.RequestPlace(PieceFor(system, pos, info), info);
         return false;
+    }
+
+    // A guest who holds an area places with the game's own Place, but a piece with contents in the shared stash is
+    // the host's real object (or only a placeholder here), so only the host's game can place it.
+    private static bool HeldStoredPlace(BuildingSystem system)
+    {
+        if (!Session.IsGuest || !GuestSession.InHostWorld) return false;
+        BuildingSystem.FurnitureInfo info = system.currentFurniture;
+        if (info == null || info.gameObject == null) return false;
+        BuildGuest.Notice("Pieces with contents can only be placed while the host is in this area.");
+        BuildGuest.Warn();
+        return true;
     }
 
     private static bool IsItemStack(BuildingSystem.FurnitureInfo info)

@@ -4,12 +4,19 @@ using HarmonyLib;
 using UnityEngine;
 
 // Sees every change to the local furniture stash, so a guest's changes reach the host's shared stash. Changes made
-// inside the game's own Place, Take and Move are left out: there a guest only builds in a copy nobody else sees
-// (shared areas skip those methods and change the stash later, when the host answers).
+// inside the game's own Place, Take and Move are left out unless this guest holds the area: shared areas held by
+// someone else skip those methods and change the stash later, when the holder answers, and anywhere else a guest
+// only builds in a copy nobody else sees. The guest who holds an area builds there with the game's own methods,
+// and those changes are real.
 internal static class StashHooks
 {
     private static bool installed;
     private static int native;
+
+    private static bool InCopy
+    {
+        get { return native > 0 && !FreeRoam.IAmAuthority; }
+    }
 
     // Above zero while the mod itself changes the stash for something that is not a real change (a move's phantom).
     public static int Mute;
@@ -44,7 +51,7 @@ internal static class StashHooks
     {
         try
         {
-            if (!__result || native > 0 || Mute > 0 || savedGameObject != null) return;
+            if (!__result || InCopy || Mute > 0 || savedGameObject != null) return;
             StashGuest.Added(furniture, amount, meta);
         }
         catch (Exception e)
@@ -57,7 +64,7 @@ internal static class StashHooks
     {
         try
         {
-            if (!__result || native > 0 || Mute > 0 || StashGuest.IsPlaceholder(furniture)) return;
+            if (!__result || InCopy || Mute > 0 || StashGuest.IsPlaceholder(furniture)) return;
             StashGuest.Removed(furniture, amount);
         }
         catch (Exception e)
