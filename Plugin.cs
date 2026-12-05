@@ -281,6 +281,8 @@ public class Plugin : BaseUnityPlugin
             InteractableSync.ManifestTick();
             AnimalSync.Tick();
             LookPin.Tick();
+            BodyPick.Tick();
+            BodyPicker.Tick();
             AppearanceSync.Tick();
             if (mirrorPuppet.Value) Mirror();
             DrivePuppets();
@@ -371,6 +373,8 @@ public class Plugin : BaseUnityPlugin
             StashHost.Reset();
             StashGuest.Reset();
             StashRemote.Reset();
+            BodyPicker.Reset();
+            BodyPick.Reset();
             GroupTalkClient.Reset();
             SlotRound.Reset();
             SlotHost.Reset();

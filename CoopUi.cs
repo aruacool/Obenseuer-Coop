@@ -195,11 +195,17 @@ internal static class CoopUi
                 DrawDeath();
                 return;
             }
+            if (BodyPicker.IsOpen)
+            {
+                BodyPicker.Draw();
+                return;
+            }
             if (!Paused) return;
             if (FreeRoam.VoteScene != null) DrawVote();
             if (!showPlayers)
             {
                 if (GUI.Button(new Rect(Screen.width - 240, 20, 220, 36), "Co-op players (F9)", button)) showPlayers = true;
+                else if (BodyPick.CanChoose && GUI.Button(new Rect(Screen.width - 240, 62, 220, 36), "Change look", button)) BodyPicker.Show(false);
                 return;
             }
             CoopPlayersPanel.Draw();

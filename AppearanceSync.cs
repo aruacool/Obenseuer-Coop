@@ -69,6 +69,12 @@ internal static class AppearanceSync
         nextCheck = 0f;
     }
 
+    // The body choice changed: send the look again now.
+    public static void Resend()
+    {
+        nextCheck = 0f;
+    }
+
     public static void Handle(ulong sender, string text)
     {
         try
@@ -90,6 +96,8 @@ internal static class AppearanceSync
 
     public static string Local()
     {
+        string npc = BodyPick.WornNpc;
+        if (npc != null) return NpcLookText.Text(npc);
         string pinned = LookPin.Text();
         if (pinned != null) return pinned;
         PlayerLook.Look look = Capture();
