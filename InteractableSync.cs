@@ -26,9 +26,11 @@ internal static partial class InteractableSync
     private const float UnknownGrace = 12f;
     private const float PruneEvery = 1f;
 
-    private static readonly string[] Allow = { "Button", "SelectionButton", "Keypad", "Lantern", "EditableSign", "InteractableRelay", "BreakableLock", "CraftingUpgrade" };
+    private static readonly string[] Allow = { "Button", "SelectionButton", "Keypad", "Lantern", "EditableSign", "InteractableRelay", "BreakableLock", "CraftingUpgrade", "TrackTrainInteractableCoupler" };
     private static readonly string[] Panel = { "SelectionButton", "Keypad", "EditableSign" };
     private static readonly string[] Stateful = { "Button", "SelectionButton", "Keypad", "Lantern", "EditableSign", "BreakableLock", "CraftingUpgrade" };
+    // Fired presses the others run again on their own copy when the authority reports them (no saved state to push).
+    private static readonly string[] Replay = { "TrackTrainInteractableCoupler" };
 
     private static readonly Dictionary<string, Interactable> cache = new Dictionary<string, Interactable>();
     private static readonly Dictionary<string, Interactable> toPush = new Dictionary<string, Interactable>();
@@ -251,6 +253,7 @@ internal static partial class InteractableSync
                 if (f[2] == pendingKey) pendingKey = null;
                 if (FreeRoam.IAmAuthority) CoopLog.Log.Info("coop: the scene host fired the interactable relay " + f[2] + " for this machine");
                 else CoopLog.Log.Debug("interact.relay", "the scene host fired the interactable relay " + f[2]);
+                if (!FreeRoam.IAmAuthority && f.Length >= 4 && Array.IndexOf(Replay, f[3]) >= 0) RunReplay(f[2]);
                 return;
             }
             if (f[1] == "IS" && f.Length == 5)

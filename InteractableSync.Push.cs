@@ -90,6 +90,31 @@ internal static partial class InteractableSync
         finally { SaveController.SetObjectGUID(target, real); }
     }
 
+    internal static string KeyFor(Interactable target)
+    {
+        return Key(target);
+    }
+
+    // The authority's press of a Replay type, run on this machine's own copy (the press is not sent again).
+    private static void RunReplay(string key)
+    {
+        Interactable target = Find(key);
+        if (target == null || !Of(target, Replay)) return;
+        reentry++;
+        try
+        {
+            target.Interact();
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("InteractableSync.Replay", e);
+        }
+        finally
+        {
+            reentry--;
+        }
+    }
+
     private static string Key(Interactable target)
     {
         try

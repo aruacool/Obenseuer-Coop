@@ -241,22 +241,17 @@ internal static class InteractableGuard
         Add(table, LocalKind, "Meter", "read only gauge");
         Add(table, LocalKind, "InteractableCalendar", "read only calendar");
         Add(table, LocalKind, "BaseCrafting", "empty Interact, nothing to sync");
+        Add(table, LocalKind, "InteractableComputer", "emails and files are read only on this machine");
+        Add(table, LocalKind, "InteractableDamageReceiver", "declares no Interact of its own, never patched");
+        Add(table, LocalKind, "CardGameTable", "plays with this player's own money, the table keeps no saved state");
+        Add(table, LocalKind, "FuelPump", "pays with this player's own money, MachineSync carries the fuel it puts in a tank");
+        Add(table, LocalKind, "MinitrainFuelTank", "fills from this player's inventory, MachineSync carries the level");
+        Add(table, LocalKind, "InteractableCashRegister", "empty Interact, the register only serves NPC shopping");
+        Add(table, LocalKind, "InteractableFurnitureDisplay", "buys with this player's own money, the stash sync carries the furniture");
+        Add(table, LocalKind, "PajatsoGameplay", "plays with this player's own money, no saved state");
+        Add(table, LocalKind, "InvoicePaymentMachine", "pays this player's own invoices with its own money");
+        Add(table, LocalKind, "PowerMeter", "read only gauge, Interact only flashes the use text");
 
-        Add(table, SharedKind, "InteractableComputer", "no sync owner, the screen and its contents do not travel");
-        Add(table, SharedKind, "InteractableDamageReceiver", "damage and lock state are world state");
-        Add(table, SharedKind, "CardGameTable", "gambling table, money and card state stay local");
-        Add(table, SharedKind, "FuelPump", "pays with the acting machine's money");
-        Add(table, SharedKind, "MinitrainFuelTank", "takes liquid from the acting machine's inventory");
-        Add(table, SharedKind, "InteractableCashRegister", "shop register, money is world state");
-        Add(table, SharedKind, "InteractableFurnitureDisplay", "buys furniture into the world");
-        Add(table, SharedKind, "InteractableItemRemover", "removes items out of world slots");
-        Add(table, SharedKind, "InteractableMoney", "takes money for an output");
-        Add(table, SharedKind, "PajatsoGameplay", "gambling machine, the coins are world state");
-        Add(table, SharedKind, "ParcelLocker", "takes parcels out of the shared mail state");
-        Add(table, SharedKind, "PutItemSelection", "consumes an input item and can cost money");
-        Add(table, SharedKind, "InvoicePaymentMachine", "payment machine, money and items");
-        Add(table, SharedKind, "RatTrap", "picks the trap contents into the picker inventory");
-        Add(table, SharedKind, "TrackTrainInteractableCoupler", "couples or releases a mine train carriage");
 
         Add(table, HandledKind, "Door", "DoorSync owns the door state");
         Add(table, HandledKind, "DoorChangelevel", "DoorSync carries the changelevel door lock");
@@ -274,6 +269,12 @@ internal static class InteractableGuard
         Add(table, HandledKind, "grow", "PlantPick asks the area authority to harvest or pull up the plant");
         Add(table, HandledKind, "GrowItem", "PlantPick asks the area authority to pick the fruit");
         Add(table, HandledKind, "CraftingUpgrade", "InteractableSync asks the authority to toggle it and pushes its state");
+        Add(table, HandledKind, "InteractableItemRemover", "MachineSync takes the items here and has the authority fire the relays");
+        Add(table, HandledKind, "InteractableMoney", "MachineSync pays here and has the authority fire the purchase outputs");
+        Add(table, HandledKind, "ParcelLocker", "MachineSync gives a guest its own parcels and refuses the host's");
+        Add(table, HandledKind, "PutItemSelection", "MachineSync takes the item here and has the authority fire the option");
+        Add(table, HandledKind, "RatTrap", "MachineSync has the authority empty the trap for the guest");
+        Add(table, HandledKind, "TrackTrainInteractableCoupler", "InteractableSync asks the authority to couple and replays it on the others");
         Add(table, HandledKind, "Generator", "PowerSync owns the generator (CraftingBase)");
         Add(table, HandledKind, "Dishwasher", "CraftHooks and PowerSync own it (CraftingBase)");
         Add(table, HandledKind, "BaseShop", "GuestGateHooks owns the shop menu");

@@ -25,7 +25,7 @@ internal static class GuestGate
 
     private static readonly HashSet<string> AllowedKinds = new HashSet<string>
     {
-        KindBuild, KindItem, KindContainer, "door", "sleep", "wait", "craft"
+        KindBuild, KindItem, KindContainer, "door", "sleep", "wait", "craft", KindPhone, KindMail
     };
 
     private static readonly Dictionary<string, float> nextNoticeAt = new Dictionary<string, float>();

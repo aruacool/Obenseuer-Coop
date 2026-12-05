@@ -5,7 +5,7 @@ using UnityEngine;
 
 // The authority running a game action for a guest: while it runs, reach and inventory-space checks pass (the guest
 // checked its own), items the action puts in the player's inventory go to the guest instead (IGIVE), and the guest's
-// skill-with-effects is used for one skill type. Used by plant picking and rat traps.
+// skill-with-effects is used for one skill type. Used by plant picking and rat traps (MachineSync).
 internal static class GuestServe
 {
     private static ulong guest;
@@ -33,6 +33,7 @@ internal static class GuestServe
             if (m.Name == "InventoryIsNotFull" && m.ReturnType == typeof(bool)) Patch(harmony, m, "PassPrefix");
         }
         Patch(harmony, AccessTools.Method(typeof(ItemOperations), "AddItems", new[] { typeof(Item), typeof(int), typeof(int), typeof(object[]), typeof(SlotController), typeof(bool), typeof(bool) }), "AddPrefix");
+        Patch(harmony, AccessTools.Method(typeof(ItemOperations), "AddItemAndReturnRemaining", new[] { typeof(Item), typeof(int), typeof(SlotController), typeof(object[]), typeof(int), typeof(int), typeof(ItemOperations.ItemOperationSettings) }), "RemainingPrefix");
         Patch(harmony, AccessTools.Method(typeof(PlayerStats), "GetSkillWithEffects", new[] { typeof(PlayerStats.PlayerSkillType) }), "SkillPrefix");
         CoopLog.Log.Info("coop: guest serving patched " + Patched + " methods");
     }
@@ -91,6 +92,22 @@ internal static class GuestServe
     public static bool AddPrefix(Item item, int amount, object[] meta, SlotController slot, ref bool __result)
     {
         if (guest == 0UL || item == null || amount <= 0 || slot != null) return true;
+        Give(item, amount, meta);
+        __result = true;
+        return false;
+    }
+
+    // Picking up a world item (CollectibleItem.GetItem, used by rat traps) adds through this one instead.
+    public static bool RemainingPrefix(Item item, SlotController slot, object[] meta, int amount, ref int __result)
+    {
+        if (guest == 0UL || item == null || amount <= 0 || slot != null) return true;
+        Give(item, amount, meta);
+        __result = 0;
+        return false;
+    }
+
+    private static void Give(Item item, int amount, object[] meta)
+    {
         try
         {
             string text;
@@ -102,10 +119,8 @@ internal static class GuestServe
         }
         catch (Exception e)
         {
-            CoopLog.Once("GuestServe.AddPrefix", e);
+            CoopLog.Once("GuestServe.Give", e);
         }
-        __result = true;
-        return false;
     }
 
     public static bool SkillPrefix(PlayerStats.PlayerSkillType Type, ref float __result)
