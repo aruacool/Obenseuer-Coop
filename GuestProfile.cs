@@ -205,7 +205,7 @@ internal static class GuestProfile
             error = "the capture holds one guid twice";
             return false;
         }
-        if (entries.Count != players.Count)
+        if (entries.Count > players.Count)
         {
             error = "the capture produced " + entries.Count + " entries for " + players.Count + " player objects";
             return false;
@@ -213,11 +213,14 @@ internal static class GuestProfile
         for (int i = 0; i < players.Count; i++)
         {
             string guid = SaveController.GetObjectGUID(players[i]);
-            if (guid == null || !have.Contains(guid))
+            if (guid != null && have.Contains(guid)) continue;
+            if (guid == null || Core(guid))
             {
                 error = "the player object " + (guid == null ? "without a guid" : guid) + " produced no entry";
                 return false;
             }
+            // Entries added in dtail.12 (bags, mail, ...) are optional: one that saves nothing must not stop the record.
+            CoopLog.Once("GuestProfile.noentry." + guid, "profile: the player object " + guid + " produced no entry, it is left out");
         }
         for (int i = 0; i < CoreGuids.Length; i++)
         {
@@ -232,6 +235,11 @@ internal static class GuestProfile
         if (!GuestSplice.Guids(lastPacked, out stored, out error)) return false;
         for (int i = 0; i < stored.Count; i++)
         {
+            if (!have.Contains(stored[i]) && !Core(stored[i]) && Array.IndexOf(GuestSplice.SeedGuids, stored[i]) < 0 && Added(stored[i]))
+            {
+                CoopLog.Once("GuestProfile.dropped." + stored[i], "profile: the stored entry " + stored[i] + " is missing from the capture, it is left out");
+                continue;
+            }
             if (!have.Contains(stored[i]))
             {
                 error = "the entry " + stored[i] + " of the stored profile is missing from the capture";
@@ -241,6 +249,18 @@ internal static class GuestProfile
         return true;
     }
 
+    private static readonly string[] AddedGuids = { "Backpack", "Rucksack", "CoolerBag", "Relationships", "MailSystem", "Invoices", "LegalServices" };
+
+    private static bool Core(string guid)
+    {
+        return Array.IndexOf(CoreGuids, guid) >= 0;
+    }
+
+    private static bool Added(string guid)
+    {
+        return Array.IndexOf(AddedGuids, guid) >= 0;
+    }
+
     private static List<SavableScript> PlayerObjects(out string error)
     {
         error = null;
@@ -248,24 +268,27 @@ internal static class GuestProfile
         SavableScript[] all;
         try
         {
-            all = UnityEngine.Object.FindObjectsByType<SavableScript>(FindObjectsSortMode.None);
+            // Inactive objects too: a bag that is not worn still holds its contents.
+            all = UnityEngine.Object.FindObjectsByType<SavableScript>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         }
         catch (Exception e)
         {
             error = "the savable scan threw: " + e.Message;
             return null;
         }
-        List<SavableScript> found = new List<SavableScript>();
-        HashSet<string> guids = new HashSet<string>(StringComparer.Ordinal);
+        // One object per guid; an active one wins over an inactive one.
+        Dictionary<string, SavableScript> byGuid = new Dictionary<string, SavableScript>(StringComparer.Ordinal);
         for (int i = 0; i < all.Length; i++)
         {
             SavableScript savable = all[i];
             if (savable == null) continue;
             string guid = SaveController.GetObjectGUID(savable);
             if (guid == null || !wanted.Contains(guid)) continue;
-            if (!guids.Add(guid)) continue;
-            found.Add(savable);
+            SavableScript seen;
+            if (byGuid.TryGetValue(guid, out seen) && (seen.gameObject.activeInHierarchy || !savable.gameObject.activeInHierarchy)) continue;
+            byGuid[guid] = savable;
         }
+        List<SavableScript> found = new List<SavableScript>(byGuid.Values);
         if (found.Count == 0)
         {
             error = "none of the " + wanted.Count + " player objects are loaded";
