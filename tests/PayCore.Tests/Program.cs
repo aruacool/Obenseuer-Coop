@@ -65,6 +65,8 @@ internal static class Program
         Run("BodyChoices_RoundTrips", BodyChoices_RoundTrips);
         Run("BodyChoices_SkipsBad", BodyChoices_SkipsBad);
         Run("NpcList_Filter", NpcList_Filter);
+        Run("PlantWire_RoundTrips", PlantWire_RoundTrips);
+        Run("PlantWire_RejectsBad", PlantWire_RejectsBad);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -782,5 +784,38 @@ internal static class Program
         hit = NpcList.Filter(all, "AN");
         Check(hit.Count == 2 && hit[0].Key == "c1" && hit[1].Key == "c3", "name match");
         Check(NpcList.Filter(all, "zzz").Count == 0, "no match");
+    }
+
+    private static void PlantWire_RoundTrips()
+    {
+        PlantMsg m;
+        Check(PlantWire.TryParse(PlantWire.Pick("Interior Tenement Kolhola", "9f0fcd94-0e22_plant", 2, 7, 41.5f), out m), "pick parses");
+        Check(m.Kind == PlantWire.KindPick && m.Area == "Interior Tenement Kolhola" && m.Key == "9f0fcd94-0e22_plant" && m.Index == 2 && m.Skill == 7 && Math.Abs(m.Effect - 41.5f) < 0.01f, "pick fields");
+        Check(PlantWire.TryParse(PlantWire.Pick("A", "k", PlantWire.WholePlant, 0, 0f), out m) && m.Index == -1, "whole plant");
+        Check(PlantWire.TryParse(PlantWire.No("A", "k", PlantWire.ReasonBusy), out m) && m.Kind == PlantWire.KindNo && m.Reason == PlantWire.ReasonBusy, "no");
+        Check(PlantWire.TryParse(PlantWire.Gone("A", "k"), out m) && m.Kind == PlantWire.KindGone && m.Key == "k", "gone");
+        string area, key;
+        Check(PlantWire.TryBlobName(PlantWire.BlobName("Open Sewer Mines", "abc_plant"), out area, out key) && area == "Open Sewer Mines" && key == "abc_plant", "blob name");
+        Check(PlantWire.ReasonText(PlantWire.ReasonBusy).Length > 0 && PlantWire.ReasonText(PlantWire.ReasonNotReady).Length > 0 && PlantWire.ReasonText(PlantWire.ReasonGone).Length > 0, "reason texts");
+    }
+
+    private static void PlantWire_RejectsBad()
+    {
+        PlantMsg m;
+        Check(!PlantWire.TryParse(null, out m), "null");
+        Check(!PlantWire.TryParse("PICK|A|k|1|0", out m), "short");
+        Check(!PlantWire.TryParse("PICK|A|k|64|0|1", out m), "index too big");
+        Check(!PlantWire.TryParse("PICK|A|k|-2|0|1", out m), "index too small");
+        Check(!PlantWire.TryParse("PICK|A|k|1|0|NaN", out m), "nan effect");
+        Check(!PlantWire.TryParse("PICK|A|k|1|-1|1", out m), "bad skill");
+        Check(!PlantWire.TryParse("PICK||k|1|0|1", out m), "empty area");
+        Check(!PlantWire.TryParse("PICK|A|" + new string('k', 300) + "|1|0|1", out m), "long key");
+        Check(!PlantWire.TryParse("PNO|A|k|banana", out m), "unknown reason");
+        Check(!PlantWire.TryParse("NOPE|A|k", out m), "unknown kind");
+        Check(!PlantWire.TryParse("PGONE|A|k|x", out m), "gone with extra");
+        string area, key;
+        Check(!PlantWire.TryBlobName("plant|A", out area, out key), "blob short");
+        Check(!PlantWire.TryBlobName("stash|A|k", out area, out key), "blob other");
+        Check(PlantWire.Pick("A|B", "k|x", 0, 0, 0f).Split('|').Length == 6, "pipes cleaned");
     }
 }
