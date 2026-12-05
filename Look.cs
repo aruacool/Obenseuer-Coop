@@ -12,6 +12,8 @@ internal sealed class Look
     private const float MaxHeight = 1.5f;
 
     public string Raw;
+    // The NPC body this player wears instead of their own character, or null.
+    public string Npc;
     public bool Male;
     public bool Advanced;
     public float Height;
@@ -95,6 +97,14 @@ internal sealed class Look
     {
         look = null;
         if (text == null) return false;
+        string npc;
+        if (NpcLookText.TryParse(text, out npc))
+        {
+            look = new Look();
+            look.Npc = npc;
+            look.Raw = text;
+            return true;
+        }
         string[] p = text.Split('|');
         if (p.Length != FieldCount || p[0] != "APP") return false;
         Look result = new Look();
@@ -120,6 +130,7 @@ internal sealed class Look
 
     public string Text()
     {
+        if (Npc != null) return NpcLookText.Text(Npc);
         return string.Join("|", new string[]
         {
             "APP", Flag(Male), Flag(Advanced),

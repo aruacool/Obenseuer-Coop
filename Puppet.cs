@@ -41,6 +41,7 @@ internal static class Puppet
         public Vector3 MoveDir;
         public Look Applied;
         public Character Placeholder;
+        public Character Worn;
         public int ApplyFails;
         public float ApplyAt;
         public bool Visible;
@@ -299,10 +300,12 @@ internal static class Puppet
         if (!looks.TryGetValue(id, out wanted) || wanted == figure.Applied || Time.unscaledTime < figure.ApplyAt) return;
         try
         {
-            if (PlayerLook.Apply(wanted.ToCore(figure.Ap), figure.Ap))
+            bool applied = wanted.Npc != null ? NpcBody.Apply(figure.Ap, wanted.Npc, ref figure.Worn) : PlayerLook.Apply(wanted.ToCore(figure.Ap), figure.Ap);
+            if (applied)
             {
                 figure.ApplyFails = 0;
                 figure.Applied = wanted;
+                if (wanted.Npc == null) DropWorn(figure);
                 ReleasePlaceholder(figure);
                 CoopLog.Log.Info("puppet look applied to peer " + Short(id) + " in " + SceneName());
                 return;
@@ -314,6 +317,14 @@ internal static class Puppet
             CoopLog.Once("Puppet.ApplyLook", e);
             Refused(id, figure, wanted);
         }
+    }
+
+    // The NPC copy a puppet wore before going back to its player's own look.
+    private static void DropWorn(Figure figure)
+    {
+        Character worn = figure.Worn;
+        figure.Worn = null;
+        if (worn != null && (figure.Ap == null || figure.Ap.createdCharacter != worn)) UnityEngine.Object.Destroy(worn);
     }
 
     private static void ReleasePlaceholder(Figure figure)
@@ -427,6 +438,7 @@ internal static class Puppet
     {
         if (figure.Shell != null) UnityEngine.Object.Destroy(figure.Shell);
         ReleasePlaceholder(figure);
+        DropWorn(figure);
         if (figure.Ap != null && figure.Ap.createdCharacter != null) UnityEngine.Object.Destroy(figure.Ap.createdCharacter);
         foreach (Material material in figure.Materials)
         {
