@@ -245,6 +245,7 @@ public class Plugin : BaseUnityPlugin
             GroupTalkHost.Tick();
             StashHost.Tick();
             StashGuest.Tick();
+            StashRemote.Tick();
             GroupTalkClient.Tick();
             CoopDebug.Tick();
             Shared.Tick();
@@ -369,6 +370,7 @@ public class Plugin : BaseUnityPlugin
             GroupTalkHost.Reset();
             StashHost.Reset();
             StashGuest.Reset();
+            StashRemote.Reset();
             GroupTalkClient.Reset();
             SlotRound.Reset();
             SlotHost.Reset();

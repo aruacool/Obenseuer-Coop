@@ -90,6 +90,7 @@ internal static class StashGuest
             if (from != Session.HostId || !Session.IsGuest || !GuestSession.InHostWorld) return;
             if (m.Kind == "SSNAP") ApplySnap(m);
             else if (m.Kind == "SACK") OnAck(m);
+            else if (m.Kind == "SSTORED") StashRemote.OnStored(m);
         }
         catch (Exception e)
         {

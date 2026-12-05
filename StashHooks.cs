@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
+using ObenseuerCore;
 using UnityEngine;
 
 // Sees every change to the local furniture stash, so a guest's changes reach the host's shared stash. Changes made
@@ -36,6 +37,7 @@ internal static class StashHooks
             Native(harmony, AccessTools.Method(system, "Place", Type.EmptyTypes));
             Native(harmony, AccessTools.Method(system, "Take", new[] { typeof(GameObject).MakeByRefType() }));
             Native(harmony, AccessTools.Method(system, "Move", Type.EmptyTypes));
+            NetBlob.Received += StashHost.OnBlob;
             installed = true;
             return true;
         }

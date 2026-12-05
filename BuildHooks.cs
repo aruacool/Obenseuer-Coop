@@ -58,7 +58,7 @@ internal static class BuildHooks
         {
             if (GuestGate.Block(GuestGate.KindBuild)) return false;
             replicated = IsReplicatedArea();
-            if (!replicated) return true;
+            if (!replicated) return !HeldStore(PlaceableOf(___hit), ref __result);
             FurniturePlaceable placeable = PlaceableOf(___hit);
             string id = placeable == null ? null : BuildGuest.IdOf(placeable.gameObject);
             if (id != null)
@@ -162,6 +162,22 @@ internal static class BuildHooks
         }
         BuildGuest.RequestPlace(PieceFor(system, pos, info), info);
         return false;
+    }
+
+    // A guest who holds an area takes with the game's own Take, which would keep a piece with contents in this
+    // guest's copy of the stash only. It goes to the host's shared stash instead.
+    private static bool HeldStore(FurniturePlaceable placeable, ref List<FurniturePlaceable> result)
+    {
+        if (!Session.IsGuest || !GuestSession.InHostWorld || !FreeRoam.IAmAuthority || !StashStore.HoldsContents(placeable)) return false;
+        result = new List<FurniturePlaceable>();
+        string reason = StashRemote.Begin(placeable, 0, 0);
+        if (reason == null) BuildGuest.Notice("Sending it to the shared stash...");
+        else
+        {
+            BuildGuest.Notice("Not stored: " + reason);
+            BuildGuest.Warn();
+        }
+        return true;
     }
 
     // A guest who holds an area places with the game's own Place, but a piece with contents in the shared stash is

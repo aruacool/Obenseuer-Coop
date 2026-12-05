@@ -94,6 +94,29 @@ internal static class StashHost
         }
     }
 
+    // A guest holding an area sent a piece with contents to keep: rebuild it in the stash and answer.
+    public static void OnBlob(ulong from, string modId, string name, byte[] data)
+    {
+        int reqId;
+        if (modId != ContainerWire.ModId || !StoreWire.TryReqId(name, out reqId)) return;
+        try
+        {
+            if (!Session.IsHost || !Session.Peers.Contains(from)) return;
+            string reason;
+            StorePackage package = null;
+            string text = ContainerWire.Text(data);
+            if (text == null || !StoreWire.TryDecode(text, out package)) reason = "the copy was broken";
+            else reason = StashStore.Rebuild(package);
+            Session.Send(from, StashWire.Channel, StashWire.Stored(reqId, reason == null, reason ?? ""), true);
+            CoopLog.Log.Info("coop: stash: " + (reason == null && package != null ? "kept " + package.Id + " with its contents" : "could not keep a piece: " + reason) + " for " + Session.DisplayName(from));
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("StashHost.OnBlob", e);
+            Session.Send(from, StashWire.Channel, StashWire.Stored(reqId, false, "the host failed to rebuild it"), true);
+        }
+    }
+
     private static List<StashEntry> Entries()
     {
         List<StashEntry> entries = new List<StashEntry>();

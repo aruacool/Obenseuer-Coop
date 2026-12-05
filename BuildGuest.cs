@@ -461,6 +461,7 @@ internal static partial class BuildGuest
             Warn();
             return;
         }
+        if (request.Take && m.Reason == StashRemote.StoredReason) Notice("Stored in the shared stash with its contents.");
         if (!request.Take && Available(request.Info))
         {
             BuildingSystem.instance.RemoveFurniture(request.Info, 1, true);

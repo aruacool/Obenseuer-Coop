@@ -162,7 +162,12 @@ internal static class BuildHost
         {
             item = Find(m.SyncId);
             if (item == null) reason = "not found";
-            else if (!Building.Remove(item)) reason = "the piece cannot be taken";
+            else if (!Building.Remove(item))
+            {
+                bool answered;
+                reason = Store(from, m.ReqId, item, out answered);
+                if (answered) return;
+            }
         }
         if (reason != null)
         {
@@ -173,6 +178,34 @@ internal static class BuildHost
         Enqueue(from, BuildWire.Give(m.ReqId, item.Id, item.Skin, item.AltPrefab));
         Enqueue(from, BuildWire.Ack(m.ReqId, true, ""));
         if (CoopDebug.On("build")) CoopDebug.Event("build", "take", "gave piece " + item.Id + " to " + from + " req " + m.ReqId);
+    }
+
+    // A piece the framework will not remove because it holds things goes into the shared stash with its contents:
+    // the host keeps it right away, a guest holding the area sends the host a copy and answers when the host does.
+    private static string Store(ulong from, int reqId, FurnitureItem item, out bool answered)
+    {
+        answered = false;
+        FurniturePlaceable placeable = item.Object == null ? null : item.Object.GetComponent<FurniturePlaceable>();
+        if (!StashStore.HoldsContents(placeable)) return "the piece cannot be taken";
+        string reason = StashStore.Refusal(placeable);
+        if (reason != null) return reason;
+        if (Session.IsHost)
+        {
+            if (!StashStore.StoreHere(placeable)) return "the piece cannot be taken";
+            Enqueue(from, BuildWire.Ack(reqId, true, StashRemote.StoredReason));
+            CoopLog.Log.Info("coop: stash: kept " + item.Id + " with its contents for " + Session.DisplayName(from));
+            answered = true;
+            return null;
+        }
+        reason = StashRemote.Begin(placeable, from, reqId);
+        answered = reason == null;
+        return reason;
+    }
+
+    // Answers a take request later, when the host has answered a store.
+    public static void AckLater(ulong to, int reqId, bool ok, string reason)
+    {
+        Enqueue(to, BuildWire.Ack(reqId, ok, reason));
     }
 
     private static void Move(ulong from, BuildMsg m)
