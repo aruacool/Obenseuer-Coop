@@ -50,6 +50,12 @@ internal static class Program
         Run("GroupTalkVote_ApprovedPassWindow", GroupTalkVote_ApprovedPassWindow);
         Run("GroupTalkGate_Missing", GroupTalkGate_Missing);
         Run("QuestTalkRules_Counts", QuestTalkRules_Counts);
+        Run("StashWire_RoundTrips", StashWire_RoundTrips);
+        Run("StashWire_RejectsBad", StashWire_RejectsBad);
+        Run("StashWire_HashStable", StashWire_HashStable);
+        Run("StashDiff_PlainAmounts", StashDiff_PlainAmounts);
+        Run("StashDiff_IgnoresStored", StashDiff_IgnoresStored);
+        Run("StashDiff_StoredKeys", StashDiff_StoredKeys);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -561,5 +567,94 @@ internal static class Program
         Check(QuestTalkRules.Counts(true, false, false, false, true), "activating a known task counts");
         Check(!QuestTalkRules.Counts(false, false, false, false, false), "nothing happens");
         Check(!QuestTalkRules.Counts(true, false, false, true, false), "createNewTask on a known inactive task does nothing");
+    }
+
+    private static StashEntry Plain(string id, int amount)
+    {
+        return StashEntry.Plain(id, 0, 0, amount);
+    }
+
+    private static StashMsg StashOk(string raw)
+    {
+        StashMsg m;
+        Check(StashWire.TryParse(raw, out m), "did not parse: " + raw);
+        return m;
+    }
+
+    private static void StashWire_RoundTrips()
+    {
+        StashMsg m = StashOk(StashWire.Add(StashEntry.Plain("chair_01", 2, 1, 3)));
+        Check(m.Kind == "SADD" && m.Entry.Id == "chair_01" && m.Entry.Skin == 2 && m.Entry.Alt == 1 && m.Entry.Amount == 3, "add");
+        m = StashOk(StashWire.Remove(Plain("chair_01", 1)));
+        Check(m.Kind == "SREM" && m.Entry.Amount == 1, "remove");
+        List<StashEntry> all = new List<StashEntry> { Plain("chair_01", 2), StashEntry.Stored("fridge", 1, 0, "guid-1") };
+        m = StashOk(StashWire.Snap(7, all));
+        Check(m.Kind == "SSNAP" && m.Rev == 7 && m.Entries.Count == 2, "snap count");
+        Check(!m.Entries[0].IsStored && m.Entries[0].Amount == 2, "snap plain");
+        Check(m.Entries[1].IsStored && m.Entries[1].Key == "guid-1" && m.Entries[1].Skin == 1, "snap stored");
+        Check(StashOk(StashWire.Hello()).Kind == "SHELLO", "hello");
+        m = StashOk(StashWire.Place(5, "guid-1", "mgr-9", new float[] { 1.5f, -2f, 3f }, new float[] { 0f, 0.7071f, 0f, 0.7071f }, new float[] { 0f, 0f, 0f, 1f }));
+        Check(m.Kind == "SPLACE" && m.ReqId == 5 && m.Key == "guid-1" && m.Manager == "mgr-9", "place ids");
+        Check(m.Pos[0] == 1.5f && m.Pos[1] == -2f && m.Rot[1] == 0.7071f && m.Child[3] == 1f, "place numbers");
+        m = StashOk(StashWire.Ack(5, false, "not in the stash"));
+        Check(m.Kind == "SACK" && m.ReqId == 5 && !m.Ok && m.Reason == "not in the stash", "ack");
+        Check(StashOk(StashWire.Snap(1, new List<StashEntry>())).Entries.Count == 0, "empty snap");
+    }
+
+    private static void StashWire_RejectsBad()
+    {
+        StashMsg m;
+        Check(!StashWire.TryParse("", out m), "empty");
+        Check(!StashWire.TryParse("SADD|chair|0|0|0", out m), "zero amount");
+        Check(!StashWire.TryParse("SADD|chair|x|0|1", out m), "bad skin");
+        Check(!StashWire.TryParse("SADD||0|0|1", out m), "empty id");
+        Check(!StashWire.TryParse("SSNAP|1|2|P|a|0|0|1", out m), "snap count mismatch");
+        Check(!StashWire.TryParse("SSNAP|1|1|Q|a|0|0|1", out m), "bad entry kind");
+        Check(!StashWire.TryParse("SPLACE|1|k|m|1|2|3|0|0|0|1|0|0|0", out m), "short place");
+        Check(!StashWire.TryParse("SPLACE|1|k|m|NaN|2|3|0|0|0|1|0|0|0|1", out m), "NaN place");
+        Check(!StashWire.TryParse("NOPE|1", out m), "unknown");
+    }
+
+    private static void StashWire_HashStable()
+    {
+        List<StashEntry> a = new List<StashEntry> { Plain("b", 1), Plain("a", 2), StashEntry.Stored("f", 0, 0, "k") };
+        List<StashEntry> b = new List<StashEntry> { StashEntry.Stored("f", 0, 0, "k"), Plain("a", 2), Plain("b", 1) };
+        Check(StashWire.Hash(a) == StashWire.Hash(b), "order does not matter");
+        b[1] = Plain("a", 3);
+        Check(StashWire.Hash(a) != StashWire.Hash(b), "amount matters");
+    }
+
+    private static void StashDiff_PlainAmounts()
+    {
+        List<StashEntry> local = new List<StashEntry> { Plain("a", 2), Plain("b", 1) };
+        List<StashEntry> host = new List<StashEntry> { Plain("a", 1), Plain("c", 3) };
+        List<StashEntry> add, remove;
+        StashDiff.Plain(local, host, out add, out remove);
+        Check(add.Count == 1 && add[0].Id == "c" && add[0].Amount == 3, "add c:3");
+        Check(remove.Count == 2, "two removes, got " + remove.Count);
+        Check(remove.Exists(e => e.Id == "a" && e.Amount == 1) && remove.Exists(e => e.Id == "b" && e.Amount == 1), "remove a:1 b:1");
+        List<StashEntry> twice = new List<StashEntry> { Plain("a", 1), Plain("a", 2) };
+        StashDiff.Plain(twice, new List<StashEntry> { Plain("a", 3) }, out add, out remove);
+        Check(add.Count == 0 && remove.Count == 0, "split local entries are summed");
+        StashDiff.Plain(local, new List<StashEntry> { StashEntry.Plain("a", 1, 0, 2), Plain("b", 1) }, out add, out remove);
+        Check(add.Count == 1 && add[0].Skin == 1 && remove.Count == 1 && remove[0].Skin == 0, "skin is part of the key");
+    }
+
+    private static void StashDiff_IgnoresStored()
+    {
+        List<StashEntry> local = new List<StashEntry> { Plain("a", 1), StashEntry.Stored("a", 0, 0, "k1") };
+        List<StashEntry> host = new List<StashEntry> { Plain("a", 1), StashEntry.Stored("a", 0, 0, "k2") };
+        List<StashEntry> add, remove;
+        StashDiff.Plain(local, host, out add, out remove);
+        Check(add.Count == 0 && remove.Count == 0, "stored entries are not plain");
+    }
+
+    private static void StashDiff_StoredKeys()
+    {
+        List<string> drop;
+        List<StashEntry> add;
+        StashDiff.Stored(new List<string> { "k1", "k2" }, new List<StashEntry> { Plain("x", 1), StashEntry.Stored("f", 0, 0, "k2"), StashEntry.Stored("g", 1, 0, "k3") }, out drop, out add);
+        Check(drop.Count == 1 && drop[0] == "k1", "drop k1");
+        Check(add.Count == 1 && add[0].Key == "k3" && add[0].Id == "g", "add k3");
     }
 }

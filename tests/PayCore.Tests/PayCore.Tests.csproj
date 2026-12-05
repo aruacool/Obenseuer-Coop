@@ -19,5 +19,6 @@
     <Compile Include="../../GroupTalkVote.cs" />
     <Compile Include="../../GroupTalkGate.cs" />
     <Compile Include="../../QuestTalkRules.cs" />
+    <Compile Include="../../StashWire.cs" />
   </ItemGroup>
 </Project>
