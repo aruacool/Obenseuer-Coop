@@ -123,8 +123,7 @@ internal static class Harvest
             string text;
             string refused;
             if (!ItemMeta.TryEncode(meta, out text, out refused)) text = "";
-            giveId = giveId >= 99999999 ? 1 : giveId + 1;
-            Session.Send(yieldTo, ItemWire.Channel, ItemWire.Give(GiveBase + giveId, item.ID, amount, text), true);
+            Session.Send(yieldTo, ItemWire.Channel, ItemWire.Give(NextGiveId(), item.ID, amount, text), true);
             CoopLog.Log.Info("coop: harvest yield " + item.ID + " x" + amount + " sent to guest " + yieldTo);
         }
         catch (Exception e)
@@ -132,6 +131,13 @@ internal static class Harvest
             CoopLog.Once("Harvest.YieldPrefix", e);
         }
         return false;
+    }
+
+    // Request ids for items the authority gives a guest out of the world (resources here, plants in PlantPick).
+    public static int NextGiveId()
+    {
+        giveId = giveId >= 99999999 ? 1 : giveId + 1;
+        return GiveBase + giveId;
     }
 
     public static bool SkillPrefix()

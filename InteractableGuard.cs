@@ -248,8 +248,6 @@ internal static class InteractableGuard
         Add(table, SharedKind, "CraftingUpgrade", "toggles a workstation connection that is world state");
         Add(table, SharedKind, "FuelPump", "pays with the acting machine's money");
         Add(table, SharedKind, "MinitrainFuelTank", "takes liquid from the acting machine's inventory");
-        Add(table, SharedKind, "grow", "uproot and harvest change a savable plant");
-        Add(table, SharedKind, "GrowItem", "harvest changes the plant and the picker inventory");
         Add(table, SharedKind, "InteractableCashRegister", "shop register, money is world state");
         Add(table, SharedKind, "InteractableFurnitureDisplay", "buys furniture into the world");
         Add(table, SharedKind, "InteractableItemRemover", "removes items out of world slots");
@@ -274,6 +272,8 @@ internal static class InteractableGuard
         Add(table, HandledKind, "manufacturing", "CraftHooks owns the craft (CraftingBase)");
         Add(table, HandledKind, "manufacturingProcess", "CraftHooks owns the process station (CraftingBase)");
         Add(table, HandledKind, "Growing", "CraftHooks owns the grow bed (CraftingBase)");
+        Add(table, HandledKind, "grow", "PlantPick asks the area authority to harvest or pull up the plant");
+        Add(table, HandledKind, "GrowItem", "PlantPick asks the area authority to pick the fruit");
         Add(table, HandledKind, "Generator", "PowerSync owns the generator (CraftingBase)");
         Add(table, HandledKind, "Dishwasher", "CraftHooks and PowerSync own it (CraftingBase)");
         Add(table, HandledKind, "BaseShop", "GuestGateHooks owns the shop menu");

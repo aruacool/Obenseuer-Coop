@@ -98,6 +98,7 @@ public class Plugin : BaseUnityPlugin
         if (!InteractableGuard.Install()) CoopLog.Log.Error("the interact guard did not install, unsupported interactables can still be used by a guest");
         CombatSync.Install();
         Harvest.Install();
+        PlantPick.Install();
         AnimalSync.Install();
         ContainerHost.Init();
         ContainerGuest.Init();
@@ -176,6 +177,7 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(NpcSync.Channel, NpcSync.Handle)) CoopLog.Log.Error("channel " + NpcSync.Channel + " is owned by another mod, NPC sync is off");
         if (!Session.Register(AnimalSync.Channel, AnimalSync.Handle)) CoopLog.Log.Error("channel " + AnimalSync.Channel + " is owned by another mod, animal sync is off");
         if (!Session.Register(Harvest.Channel, Harvest.Handle)) CoopLog.Log.Error("channel " + Harvest.Channel + " is owned by another mod, harvest sync is off");
+        if (!Session.Register(PlantWire.Channel, PlantPick.Handle)) CoopLog.Log.Error("channel " + PlantWire.Channel + " is owned by another mod, plant picking is off");
         if (!Session.Register(CombatSync.Channel, CombatSync.Handle)) CoopLog.Log.Error("channel " + CombatSync.Channel + " is owned by another mod, hit sync is off");
         if (!Session.Register(CoopUi.Channel, CoopUi.Handle)) CoopLog.Log.Error("channel " + CoopUi.Channel + " is owned by another mod, the mod check is off");
         if (!Session.Register(CoopChat.Channel, CoopChat.Handle)) CoopLog.Log.Error("channel " + CoopChat.Channel + " is owned by another mod, the text chat is off");
@@ -402,6 +404,7 @@ public class Plugin : BaseUnityPlugin
             InteractableSync.Reset();
             ItemHost.ForgetDrops();
             CombatSync.Reset();
+            PlantPick.Reset();
             AnimalSync.Reset();
             BedVote.Reset();
             LocalDrops.Reset();
