@@ -23,5 +23,6 @@
     <Compile Include="../../StoreWire.cs" />
     <Compile Include="../../BodyChoices.cs" />
     <Compile Include="../../PlantWire.cs" />
+    <Compile Include="../../MachineWire.cs" />
   </ItemGroup>
 </Project>

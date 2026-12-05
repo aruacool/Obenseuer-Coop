@@ -67,6 +67,8 @@ internal static class Program
         Run("NpcList_Filter", NpcList_Filter);
         Run("PlantWire_RoundTrips", PlantWire_RoundTrips);
         Run("PlantWire_RejectsBad", PlantWire_RejectsBad);
+        Run("MachineWire_RoundTrips", MachineWire_RoundTrips);
+        Run("MachineWire_RejectsBad", MachineWire_RejectsBad);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -797,6 +799,36 @@ internal static class Program
         string area, key;
         Check(PlantWire.TryBlobName(PlantWire.BlobName("Open Sewer Mines", "abc_plant"), out area, out key) && area == "Open Sewer Mines" && key == "abc_plant", "blob name");
         Check(PlantWire.ReasonText(PlantWire.ReasonBusy).Length > 0 && PlantWire.ReasonText(PlantWire.ReasonNotReady).Length > 0 && PlantWire.ReasonText(PlantWire.ReasonGone).Length > 0, "reason texts");
+    }
+
+    private static void MachineWire_RoundTrips()
+    {
+        MachineMsg m;
+        Check(MachineWire.TryParse(MachineWire.Select("Interior Mines Market", "p12ab", 3), out m) && m.Kind == MachineWire.KindSelect && m.Area == "Interior Mines Market" && m.Key == "p12ab" && m.Index == 3, "select");
+        Check(MachineWire.TryParse(MachineWire.Fire("A", "k", MachineWire.FireMoney, null), out m) && m.Kind == MachineWire.KindFire && m.What == MachineWire.FireMoney && m.Names.Length == 0, "fire money");
+        Check(MachineWire.TryParse(MachineWire.Fire("A", "k", MachineWire.FireRelays, new[] { "onInteract", "onItemRemoved" }), out m) && m.What == MachineWire.FireRelays && m.Names.Length == 2 && m.Names[1] == "onItemRemoved", "fire relays");
+        Check(MachineWire.TryParse(MachineWire.Trap("A", "item-77"), out m) && m.Kind == MachineWire.KindTrap && m.Key == "item-77", "trap");
+        Check(MachineWire.TryParse(MachineWire.Fuel("A", "guid-1", 2.5f), out m) && m.Kind == MachineWire.KindFuel && Math.Abs(m.Amount - 2.5f) < 0.001f, "fuel");
+        Check(MachineWire.TryParse(MachineWire.Tank("A", "guid-1", 40f), out m) && m.Kind == MachineWire.KindTank && Math.Abs(m.Amount - 40f) < 0.001f, "tank");
+    }
+
+    private static void MachineWire_RejectsBad()
+    {
+        MachineMsg m;
+        Check(!MachineWire.TryParse(null, out m), "null");
+        Check(!MachineWire.TryParse("MSEL|A|k|-1", out m), "negative option");
+        Check(!MachineWire.TryParse("MSEL|A|k|99", out m), "option too big");
+        Check(!MachineWire.TryParse("MFIRE|A|k|banana|", out m), "unknown fire");
+        Check(!MachineWire.TryParse("MFIRE|A|k|relays|on Interact", out m), "bad relay name");
+        Check(!MachineWire.TryParse("MFIRE|A|k|relays|" + string.Join(",", new string[20]).Replace(",", "a,") + "a", out m), "too many relays");
+        Check(!MachineWire.TryParse("MFUEL|A|g|-1", out m), "negative fuel");
+        Check(!MachineWire.TryParse("MFUEL|A|g|NaN", out m), "nan fuel");
+        Check(!MachineWire.TryParse("MFUEL|A|g|5000", out m), "huge fuel");
+        Check(!MachineWire.TryParse("MTANK|A|g|-3", out m), "negative tank");
+        Check(!MachineWire.TryParse("MTRAP||k", out m), "empty area");
+        Check(!MachineWire.TryParse("MTRAP|A|" + new string('k', 300), out m), "long key");
+        Check(!MachineWire.TryParse("MNOPE|A|k", out m), "unknown kind");
+        Check(MachineWire.Trap("A|B", "k|x").Split('|').Length == 3, "pipes cleaned");
     }
 
     private static void PlantWire_RejectsBad()
