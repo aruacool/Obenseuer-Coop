@@ -60,6 +60,11 @@ internal static class Program
         Run("StoreWire_RoundTrips", StoreWire_RoundTrips);
         Run("StoreWire_RejectsBad", StoreWire_RejectsBad);
         Run("StoreWire_BlobNames", StoreWire_BlobNames);
+        Run("NpcLookText_RoundTrips", NpcLookText_RoundTrips);
+        Run("NpcLookText_RejectsBad", NpcLookText_RejectsBad);
+        Run("BodyChoices_RoundTrips", BodyChoices_RoundTrips);
+        Run("BodyChoices_SkipsBad", BodyChoices_SkipsBad);
+        Run("NpcList_Filter", NpcList_Filter);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -721,5 +726,62 @@ internal static class Program
         Check(!StoreWire.TryReqId("coop.container.x", out req), "other blob");
         Check(!StoreWire.TryReqId("stash.store.", out req), "no number");
         Check(!StoreWire.TryReqId("stash.store.-1", out req), "negative");
+    }
+
+    private static void NpcLookText_RoundTrips()
+    {
+        int id;
+        Check(NpcLookText.Text(42) == "NPC|42", "text");
+        Check(NpcLookText.TryParse("NPC|42", out id) && id == 42, "parse");
+        Check(NpcLookText.TryParse("NPC|0", out id) && id == 0, "zero");
+    }
+
+    private static void NpcLookText_RejectsBad()
+    {
+        int id;
+        Check(!NpcLookText.TryParse(null, out id), "null");
+        Check(!NpcLookText.TryParse("APP|1|0", out id), "player look");
+        Check(!NpcLookText.TryParse("NPC|", out id), "empty");
+        Check(!NpcLookText.TryParse("NPC|-3", out id), "negative");
+        Check(!NpcLookText.TryParse("NPC|4|5", out id), "extra field");
+        Check(!NpcLookText.TryParse("NPC|x", out id), "not a number");
+    }
+
+    private static void BodyChoices_RoundTrips()
+    {
+        Dictionary<string, string> all = new Dictionary<string, string>();
+        all["../Coop/7656_abc"] = "npc:12";
+        all["C:/Saves/Me/Slot1"] = "own";
+        Dictionary<string, string> back = BodyChoices.Parse(BodyChoices.Format(all));
+        Check(back.Count == 2 && back["../Coop/7656_abc"] == "npc:12" && back["C:/Saves/Me/Slot1"] == "own", "round trip");
+        int id;
+        Check(BodyChoices.NpcOf("npc:12", out id) && id == 12, "npc of");
+        Check(!BodyChoices.NpcOf("own", out id), "own is no npc");
+    }
+
+    private static void BodyChoices_SkipsBad()
+    {
+        Dictionary<string, string> back = BodyChoices.Parse("a\tnpc:3\nbroken line\nb\tnpc:-1\nc\tbanana\n\td\nd\town\r\n");
+        Check(back.Count == 2 && back["a"] == "npc:3" && back["d"] == "own", "only good lines");
+        Check(BodyChoices.Parse(null).Count == 0, "null text");
+        Check(!BodyChoices.IsValid("npc:"), "empty id");
+        Check(BodyChoices.IsValid(BodyChoices.Npc(7)) && BodyChoices.IsValid(BodyChoices.Own), "builders");
+    }
+
+    private static void NpcList_Filter()
+    {
+        List<NpcEntry> all = new List<NpcEntry>
+        {
+            new NpcEntry(3, "Veikko Rantanen", "Bartender"),
+            new NpcEntry(1, "Anna Aho", ""),
+            new NpcEntry(2, "Pekka Virta", "Police"),
+        };
+        List<NpcEntry> sorted = NpcList.Filter(all, "");
+        Check(sorted.Count == 3 && sorted[0].Id == 1 && sorted[1].Id == 2 && sorted[2].Id == 3, "sorted by name");
+        List<NpcEntry> hit = NpcList.Filter(all, "  police ");
+        Check(hit.Count == 1 && hit[0].Id == 2, "job match, trimmed, any case");
+        hit = NpcList.Filter(all, "AN");
+        Check(hit.Count == 2 && hit[0].Id == 1 && hit[1].Id == 3, "name match");
+        Check(NpcList.Filter(all, "zzz").Count == 0, "no match");
     }
 }
