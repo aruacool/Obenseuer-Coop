@@ -150,9 +150,14 @@ internal static class BuildHooks
             BuildGuest.Notice("Furniture from another mod is not in co-op yet.");
             return false;
         }
-        if (info.gameObject != null || IsItemStack(info))
+        if (IsItemStack(info))
         {
             BuildGuest.Warn();
+            return false;
+        }
+        if (info.gameObject != null)
+        {
+            StashGuest.RequestPlace(info, PieceFor(system, pos, info));
             return false;
         }
         BuildGuest.RequestPlace(PieceFor(system, pos, info), info);

@@ -74,6 +74,7 @@ public class Plugin : BaseUnityPlugin
         if (!RecyclerHooks.Install()) CoopLog.Log.Error("the recycler hooks did not install, a guest's leftover recycler credit is not paid out on close");
         if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
         if (!JournalSync.Install()) CoopLog.Log.Error("the note and recipe hooks did not install, notes and recipes stay with the player who got them");
+        if (!StashHooks.Install()) CoopLog.Log.Error("the stash hooks did not install, a guest's furniture stash is not shared with the host");
         if (!GroupTalkHooks.Install()) CoopLog.Log.Error("the group talk hooks did not install, quest talks are not mirrored to the other players");
         if (!TradeHooks.Install()) CoopLog.Log.Error("the trade counter hooks did not install, trade counters are not shared and a guest's counter stays their own");
         if (!NoPauseHooks.Install()) CoopLog.Log.Error("the pause hooks did not install, the ESC menu still stops time in co-op");
@@ -164,6 +165,7 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(ItemWire.Channel, OnItem)) CoopLog.Log.Error("channel " + ItemWire.Channel + " is owned by another mod, floor item sync is off");
         if (!Session.Register(TrainWire.Channel, OnTrain)) CoopLog.Log.Error("channel " + TrainWire.Channel + " is owned by another mod, train sync is off");
         if (ElevatorHooks.Ready && !Session.Register(ElevatorWire.Channel, OnElevator)) CoopLog.Log.Error("channel " + ElevatorWire.Channel + " is owned by another mod, elevator sync is off");
+        if (!Session.Register(StashWire.Channel, OnStash)) CoopLog.Log.Error("channel " + StashWire.Channel + " is owned by another mod, the furniture stash is not shared");
         if (!Session.Register(GroupTalkWire.Channel, OnGroupTalk)) CoopLog.Log.Error("channel " + GroupTalkWire.Channel + " is owned by another mod, group quest talks are off");
         if (!Session.Register(TalkWire.Channel, OnTalk)) CoopLog.Log.Error("channel " + TalkWire.Channel + " is owned by another mod, guest talks are off");
         if (!Session.Register(SlotWire.Channel, OnSlot)) CoopLog.Log.Error("channel " + SlotWire.Channel + " is owned by another mod, slot machine sync is off");
@@ -191,6 +193,7 @@ public class Plugin : BaseUnityPlugin
             Puppet.RemoveAll();
             LookPin.OnSceneLoaded();
             BuildGuest.OnSceneLoaded();
+            StashGuest.OnSceneLoaded();
             ContainerHost.OnSceneChanged();
             ContainerGuest.OnSceneChanged();
             TrainHost.OnSceneChanged();
@@ -240,6 +243,8 @@ public class Plugin : BaseUnityPlugin
             OwnBody.Tick();
             JournalSync.Tick();
             GroupTalkHost.Tick();
+            StashHost.Tick();
+            StashGuest.Tick();
             GroupTalkClient.Tick();
             CoopDebug.Tick();
             Shared.Tick();
@@ -362,6 +367,8 @@ public class Plugin : BaseUnityPlugin
             TalkHost.Reset();
             TalkGuest.Reset();
             GroupTalkHost.Reset();
+            StashHost.Reset();
+            StashGuest.Reset();
             GroupTalkClient.Reset();
             SlotRound.Reset();
             SlotHost.Reset();
@@ -444,6 +451,18 @@ public class Plugin : BaseUnityPlugin
         }
         if (FreeRoam.IAmAuthority) ContainerHost.Handle(from, msg);
         else if (from == FreeRoam.Authority) ContainerGuest.Handle(from, msg);
+    }
+
+    private static void OnStash(ulong from, string text)
+    {
+        StashMsg msg;
+        if (!StashWire.TryParse(text, out msg))
+        {
+            CoopLog.Once("Plugin.stash", "dropped an invalid stash message from " + from);
+            return;
+        }
+        if (Session.IsHost) StashHost.Handle(from, msg);
+        else StashGuest.Handle(from, msg);
     }
 
     private static void OnGroupTalk(ulong from, string text)
