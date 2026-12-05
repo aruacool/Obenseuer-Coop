@@ -368,7 +368,8 @@ internal static class MachineSync
             if (!InHostWorld) return true;
             MailController mail = MailController.instance;
             if (mail == null) return false;
-            List<MailController.Mail> parcels = mail.FetchPackages(true);
+            // FetchPackages(false) empties the list (true leaves it, for the parcels the locker spawns).
+            List<MailController.Mail> parcels = mail.FetchPackages(false);
             if (parcels == null || parcels.Count == 0)
             {
                 if (UseText.instance != null) UseText.instance.WarningUseEffect(false);
