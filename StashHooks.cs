@@ -11,6 +11,9 @@ internal static class StashHooks
     private static bool installed;
     private static int native;
 
+    // Above zero while the mod itself changes the stash for something that is not a real change (a move's phantom).
+    public static int Mute;
+
     public static bool Install()
     {
         if (installed) return true;
@@ -41,7 +44,7 @@ internal static class StashHooks
     {
         try
         {
-            if (!__result || native > 0 || savedGameObject != null) return;
+            if (!__result || native > 0 || Mute > 0 || savedGameObject != null) return;
             StashGuest.Added(furniture, amount, meta);
         }
         catch (Exception e)
@@ -54,7 +57,7 @@ internal static class StashHooks
     {
         try
         {
-            if (!__result || native > 0 || StashGuest.IsPlaceholder(furniture)) return;
+            if (!__result || native > 0 || Mute > 0 || StashGuest.IsPlaceholder(furniture)) return;
             StashGuest.Removed(furniture, amount);
         }
         catch (Exception e)

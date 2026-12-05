@@ -17,6 +17,12 @@ internal static partial class BuildGuest
         go.transform.GetChild(0).localRotation = rotation;
     }
 
+    // A move puts a phantom entry in the stash while the piece is picked; it is not shared stash.
+    public static bool HoldsPhantom
+    {
+        get { return movingAdded || (pending != null && pending.Move && pending.Added); }
+    }
+
     public static bool BeginMove(string syncId)
     {
         if (pending != null)
@@ -36,7 +42,15 @@ internal static partial class BuildGuest
         {
             if (movingInfo == null)
             {
-                BuildingSystem.instance.AddFurniture(furniture, 1, placeable.meta);
+                StashHooks.Mute++;
+                try
+                {
+                    BuildingSystem.instance.AddFurniture(furniture, 1, placeable.meta);
+                }
+                finally
+                {
+                    StashHooks.Mute--;
+                }
                 movingAdded = true;
                 movingInfo = BuildingSystem.FurnitureInfo.FindFurnitureFromList(BuildingSystem.instance.availableFurnitures, furniture, placeable.meta);
             }
@@ -107,15 +121,28 @@ internal static partial class BuildGuest
         movingInfo = null;
         movingAdded = false;
         if (!added || info == null || BuildingSystem.instance == null) return;
-        BuildingSystem.instance.RemoveFurniture(info, 1, false);
+        RemovePhantom(info);
         if (BuildingSystemMenu.instance != null) BuildingSystemMenu.instance.UpdateMenu();
     }
 
     private static void DropPhantom(Pending request)
     {
         if (request == null || !request.Added || !Available(request.Info)) return;
-        BuildingSystem.instance.RemoveFurniture(request.Info, 1, false);
+        RemovePhantom(request.Info);
         if (BuildingSystemMenu.instance != null) BuildingSystemMenu.instance.UpdateMenu();
+    }
+
+    private static void RemovePhantom(BuildingSystem.FurnitureInfo info)
+    {
+        StashHooks.Mute++;
+        try
+        {
+            BuildingSystem.instance.RemoveFurniture(info, 1, false);
+        }
+        finally
+        {
+            StashHooks.Mute--;
+        }
     }
 
     private static void KeepRotation(GameObject go)

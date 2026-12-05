@@ -66,7 +66,7 @@ internal static class StashGuest
             {
                 helloSent = Session.Send(Session.HostId, StashWire.Channel, StashWire.Hello(), true);
             }
-            if (skipped && now >= quietUntil)
+            if (skipped && now >= quietUntil && !BuildGuest.HoldsPhantom)
             {
                 skipped = false;
                 Session.Send(Session.HostId, StashWire.Channel, StashWire.Hello(), true);
@@ -164,11 +164,12 @@ internal static class StashGuest
         StashGame.RefreshMenu();
     }
 
-    // A snapshot that crosses a change this guest just sent would undo it for a moment, so it waits.
+    // A snapshot that crosses a change this guest just sent would undo it for a moment, and one during a move would
+    // take the move's phantom entry away, so it waits.
     private static void ApplySnap(StashMsg m)
     {
         if (m.Rev <= lastRev) return;
-        if (Time.unscaledTime < quietUntil)
+        if (Time.unscaledTime < quietUntil || BuildGuest.HoldsPhantom)
         {
             skipped = true;
             return;
