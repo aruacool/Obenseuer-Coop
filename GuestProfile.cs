@@ -244,7 +244,7 @@ internal static class GuestProfile
     private static List<SavableScript> PlayerObjects(out string error)
     {
         error = null;
-        ISet<string> wanted = GuestSplice.RemoveSet();
+        ISet<string> wanted = GuestSplice.PlayerSet();
         SavableScript[] all;
         try
         {

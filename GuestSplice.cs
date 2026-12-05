@@ -9,8 +9,13 @@ internal static class GuestSplice
     {
         "PlayerIdentity", "PlayerStats", "Inventory", "PlayerHandItems", "Money", "Crime",
         "NoteController", "HeadSlotController", "FaceSlotController", "WatchSlotController",
-        "CharacterSlotController", "DrunkEffect", "MushroomEffect", "OrangeMushroomEffect", "Tutorial"
+        "CharacterSlotController", "DrunkEffect", "MushroomEffect", "OrangeMushroomEffect", "Tutorial",
+        "Backpack", "Rucksack", "CoolerBag", "Relationships", "MailSystem", "Invoices", "LegalServices"
     };
+
+    // The guest's own once their record holds them; until then (a new guest, or a record from before dtail.12)
+    // the guest starts from the host's copy: the discovered map and the running payments.
+    public static readonly string[] SeedGuids = { "MapController", "PlayerSubscriptionsController" };
 
     private const string DataKey = "Data";
     private const string GuidKey = "GUID";
@@ -27,6 +32,29 @@ internal static class GuestSplice
     public static HashSet<string> RemoveSet()
     {
         return new HashSet<string>(RemoveGuids, StringComparer.Ordinal);
+    }
+
+    // Every entry a guest's record may hold.
+    public static HashSet<string> PlayerSet()
+    {
+        HashSet<string> all = RemoveSet();
+        all.UnionWith(SeedGuids);
+        return all;
+    }
+
+    // What leaves the host's Globals for this guest: the player entries, and the seed entries their record holds.
+    public static HashSet<string> RemoveSetFor(byte[] profile)
+    {
+        HashSet<string> remove = RemoveSet();
+        if (profile == null) return remove;
+        List<string> held;
+        string error;
+        if (!Guids(profile, out held, out error) || error != null) return remove;
+        for (int i = 0; i < SeedGuids.Length; i++)
+        {
+            if (held.Contains(SeedGuids[i])) remove.Add(SeedGuids[i]);
+        }
+        return remove;
     }
 
     public static bool Splice(byte[] hostGlobals, ISet<string> removeGuids, out byte[] result, out string error)
@@ -174,7 +202,7 @@ internal static class GuestSplice
             error = "the profile holds " + entries.Count + " entries";
             return false;
         }
-        ISet<string> players = RemoveSet();
+        ISet<string> players = PlayerSet();
         HashSet<string> guids = new HashSet<string>(StringComparer.Ordinal);
         HashSet<string> ids = new HashSet<string>(StringComparer.Ordinal);
         List<string> refs = new List<string>();
@@ -428,7 +456,7 @@ internal static class GuestSplice
             error = "the profile holds " + entries.Count + " entries";
             return false;
         }
-        ISet<string> players = RemoveSet();
+        ISet<string> players = PlayerSet();
         HashSet<string> guids = new HashSet<string>(StringComparer.Ordinal);
         HashSet<string> ids = new HashSet<string>(StringComparer.Ordinal);
         List<string> refs = new List<string>();

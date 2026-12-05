@@ -68,6 +68,34 @@ class Harness
         ok = Splice(quest, new[] { "Inventory" }, profile, out result, out error);
         Check(ok && Pairs(result, out error), "the guest profile splices next to the copied object with no id clash (" + error + ")");
 
+        // dtail.12: bags, relationships, mail, bills, debt, map and payments are the guest's own.
+        string full = "{\"SaveName\":\"Profile\",\"Data\":[{\"GUID\":\"Inventory\",\"Data\":{}},{\"GUID\":\"Backpack\",\"Data\":{}},{\"GUID\":\"MapController\",\"Data\":{}},{\"GUID\":\"PlayerSubscriptionsController\",\"Data\":{}}]}";
+        MethodInfo isProfile = t.GetMethod("IsProfile", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        object[] pargs = { B(full), null };
+        Check((bool)isProfile.Invoke(null, pargs), "G1: a record holding bags, map and payments is accepted (" + pargs[1] + ")");
+        MethodInfo removeFor = t.GetMethod("RemoveSetFor", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        Check(removeFor != null, "G2: RemoveSetFor exists");
+        if (removeFor != null)
+        {
+            ISet<string> withSeeds = (ISet<string>)removeFor.Invoke(null, new object[] { B(full) });
+            ISet<string> old = (ISet<string>)removeFor.Invoke(null, new object[] { B(profile) });
+            ISet<string> none = (ISet<string>)removeFor.Invoke(null, new object[] { null });
+            Check(withSeeds.Contains("MapController") && withSeeds.Contains("PlayerSubscriptionsController"), "G2: a record with map and payments replaces the host's copy");
+            Check(!old.Contains("MapController") && !old.Contains("PlayerSubscriptionsController"), "G2: a record without them keeps the host's map and payments");
+            Check(!none.Contains("MapController"), "G2: a new guest starts from the host's map");
+            string[] own = { "Backpack", "Rucksack", "CoolerBag", "Relationships", "MailSystem", "Invoices", "LegalServices", "Inventory" };
+            bool all = true;
+            foreach (string g in own) all = all && none.Contains(g) && old.Contains(g) && withSeeds.Contains(g);
+            Check(all, "G3: bags, relationships, mail, bills and debt never come from the host's copy");
+        }
+        string host2 = "{\"Data\":[{\"GUID\":\"Backpack\",\"Data\":{\"items\":[1]}},{\"GUID\":\"MapController\",\"Data\":{\"m\":1}},{\"GUID\":\"TimeOfDayAzure\",\"Data\":{}}]}";
+        if (removeFor != null)
+        {
+            ISet<string> fresh = (ISet<string>)removeFor.Invoke(null, new object[] { null });
+            ok = Splice(host2, new List<string>(fresh).ToArray(), null, out result, out error);
+            Check(ok && result != null && !result.Contains("\"Backpack\"") && result.Contains("\"MapController\""), "G2/G3: a new guest gets no host bag and the host's map (" + error + ")");
+        }
+
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         return fails == 0 ? 0 : 1;
     }
