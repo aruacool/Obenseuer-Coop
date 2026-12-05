@@ -98,6 +98,7 @@ public class Plugin : BaseUnityPlugin
         if (!InteractableGuard.Install()) CoopLog.Log.Error("the interact guard did not install, unsupported interactables can still be used by a guest");
         CombatSync.Install();
         Harvest.Install();
+        GuestServe.Install();
         PlantPick.Install();
         AnimalSync.Install();
         ContainerHost.Init();
@@ -405,6 +406,7 @@ public class Plugin : BaseUnityPlugin
             ItemHost.ForgetDrops();
             CombatSync.Reset();
             PlantPick.Reset();
+            GuestServe.Reset();
             AnimalSync.Reset();
             BedVote.Reset();
             LocalDrops.Reset();

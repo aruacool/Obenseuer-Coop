@@ -22,10 +22,6 @@ internal static class PlantPick
     private const float MaxPerSecond = 40f;
     private static readonly Dictionary<ulong, float[]> rates = new Dictionary<ulong, float[]>();
     private static readonly Dictionary<string, float> pending = new Dictionary<string, float>(StringComparer.Ordinal);
-    private static ulong servingFor;
-    private static int servingSkill = -1;
-    private static float servingEffect;
-    private static int given;
     private static grow acting;
     private static int actingFrame = -1;
     private static bool actingOwn;
@@ -39,13 +35,6 @@ internal static class PlantPick
         Patch(harmony, AccessTools.Method(typeof(GrowItem), "Interact", Type.EmptyTypes), "FruitPrefix", "FruitPostfix");
         Patch(harmony, AccessTools.Method(typeof(grow), "Harvest", Type.EmptyTypes), "PlantPrefix", "PlantPostfix");
         Patch(harmony, RemoveAnimated, "RemovePrefix", null);
-        Patch(harmony, AccessTools.Method(typeof(InteractObjects), "IsWithinUseDistance"), "ServingTrue", null);
-        foreach (MethodInfo m in typeof(Inventory).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
-        {
-            if (m.Name == "InventoryIsNotFull" && m.ReturnType == typeof(bool)) Patch(harmony, m, "ServingTrue", null);
-        }
-        Patch(harmony, AccessTools.Method(typeof(ItemOperations), "AddItems", new[] { typeof(Item), typeof(int), typeof(int), typeof(object[]), typeof(SlotController), typeof(bool), typeof(bool) }), "AddPrefix", null);
-        Patch(harmony, AccessTools.Method(typeof(PlayerStats), "GetSkillWithEffects", new[] { typeof(PlayerStats.PlayerSkillType) }), "SkillPrefix", null);
         NetBlob.Received += OnBlob;
         CoopLog.Log.Info("coop: plant picking patched " + Patched + " methods");
     }
@@ -75,8 +64,6 @@ internal static class PlantPick
         pending.Clear();
         acting = null;
         actingOwn = false;
-        servingFor = 0UL;
-        servingSkill = -1;
     }
 
     // ---- the guest's side: ask instead of picking
@@ -191,14 +178,14 @@ internal static class PlantPick
     // The authority's own pick from a grow bed a guest has open would come back when the guest closes it.
     private static bool HeldByGuest(grow plant)
     {
-        if (servingFor != 0UL || !Session.IsInLobby || !FreeRoam.IAmAuthority || !BedBusy(plant)) return false;
+        if (GuestServe.Active || !Session.IsInLobby || !FreeRoam.IAmAuthority || !BedBusy(plant)) return false;
         CraftHost.Notice("A guest is using that grow bed");
         return true;
     }
 
     private static void BeginOwn(grow plant)
     {
-        if (servingFor != 0UL || !FreeRoam.IAmAuthority || !Session.IsInLobby) return;
+        if (GuestServe.Active || !FreeRoam.IAmAuthority || !Session.IsInLobby) return;
         if (acting != null && actingFrame == Time.frameCount) return;
         acting = plant;
         actingFrame = Time.frameCount;
@@ -236,40 +223,6 @@ internal static class PlantPick
     public static void RemovePrefix(grow __instance)
     {
         if (__instance != null && __instance == acting && actingFrame == Time.frameCount) removed = true;
-    }
-
-    public static bool ServingTrue(ref bool __result)
-    {
-        if (servingFor == 0UL) return true;
-        __result = true;
-        return false;
-    }
-
-    public static bool AddPrefix(Item item, int amount, object[] meta, SlotController slot, ref bool __result)
-    {
-        if (servingFor == 0UL || item == null || amount <= 0 || slot != null) return true;
-        try
-        {
-            string text;
-            string refused;
-            if (!ItemMeta.TryEncode(meta, out text, out refused)) text = "";
-            Session.Send(servingFor, ItemWire.Channel, ItemWire.Give(Harvest.NextGiveId(), item.ID, amount, text), true);
-            given++;
-            CoopLog.Log.Info("coop: plant: " + item.ID + " x" + amount + " sent to guest " + servingFor);
-        }
-        catch (Exception e)
-        {
-            CoopLog.Once("PlantPick.AddPrefix", e);
-        }
-        __result = true;
-        return false;
-    }
-
-    public static bool SkillPrefix(PlayerStats.PlayerSkillType Type, ref float __result)
-    {
-        if (servingFor == 0UL || servingSkill < 0 || (int)Type != servingSkill) return true;
-        __result = servingEffect;
-        return false;
     }
 
     public static void Handle(ulong from, string text)
@@ -344,27 +297,26 @@ internal static class PlantPick
                 return;
             }
         }
-        bool gone;
-        servingFor = from;
-        servingSkill = m.Skill;
-        servingEffect = m.Effect;
-        given = 0;
         acting = plant;
         actingFrame = Time.frameCount;
         actingOwn = false;
         removed = false;
+        int given;
         try
         {
-            if (fruit != null) fruit.Interact();
-            else plant.Harvest();
+            GrowItem pick = fruit;
+            grow whole = plant;
+            given = GuestServe.Run(from, m.Skill, m.Effect, delegate
+            {
+                if (pick != null) pick.Interact();
+                else whole.Harvest();
+            });
         }
         finally
         {
-            gone = removed;
-            servingFor = 0UL;
-            servingSkill = -1;
             acting = null;
         }
+        bool gone = removed;
         if (given == 0 && !gone) Session.Send(from, PlantWire.Channel, PlantWire.No(m.Area, m.Key, PlantWire.ReasonNotReady), true);
         CoopLog.Log.Info("coop: plant: picked " + (fruit == null ? "the plant " : "fruit " + m.Index + " of ") + m.Key + " for guest " + from + " (" + given + " stacks" + (gone ? ", plant removed" : "") + ")");
         if (plant != null) Broadcast(plant, gone, from);
