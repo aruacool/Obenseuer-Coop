@@ -26,9 +26,9 @@ internal static partial class InteractableSync
     private const float UnknownGrace = 12f;
     private const float PruneEvery = 1f;
 
-    private static readonly string[] Allow = { "Button", "SelectionButton", "Keypad", "Lantern", "EditableSign", "InteractableRelay", "BreakableLock" };
+    private static readonly string[] Allow = { "Button", "SelectionButton", "Keypad", "Lantern", "EditableSign", "InteractableRelay", "BreakableLock", "CraftingUpgrade" };
     private static readonly string[] Panel = { "SelectionButton", "Keypad", "EditableSign" };
-    private static readonly string[] Stateful = { "Button", "SelectionButton", "Keypad", "Lantern", "EditableSign", "BreakableLock" };
+    private static readonly string[] Stateful = { "Button", "SelectionButton", "Keypad", "Lantern", "EditableSign", "BreakableLock", "CraftingUpgrade" };
 
     private static readonly Dictionary<string, Interactable> cache = new Dictionary<string, Interactable>();
     private static readonly Dictionary<string, Interactable> toPush = new Dictionary<string, Interactable>();
@@ -159,6 +159,7 @@ internal static partial class InteractableSync
             }
             unknownSince = 0f;
             if (target.IsInteractDisabled()) return true;
+            if (LocalOnly(target)) return true;
             if (!Follower) return true;
             __state = true;
             string key = Key(target);

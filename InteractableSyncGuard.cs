@@ -94,6 +94,14 @@ internal static partial class InteractableSync
         }
     }
 
+    // Presses that change nothing anywhere run on the pressing machine without asking: an upgrade with no switch
+    // (Passive) only flashes the use text.
+    internal static bool LocalOnly(Interactable target)
+    {
+        CraftingUpgrade upgrade = target as CraftingUpgrade;
+        return upgrade != null && upgrade.Passive;
+    }
+
     internal static string GuestReason(Interactable target)
     {
         if (target == null) return null;

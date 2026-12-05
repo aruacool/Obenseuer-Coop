@@ -245,7 +245,6 @@ internal static class InteractableGuard
         Add(table, SharedKind, "InteractableComputer", "no sync owner, the screen and its contents do not travel");
         Add(table, SharedKind, "InteractableDamageReceiver", "damage and lock state are world state");
         Add(table, SharedKind, "CardGameTable", "gambling table, money and card state stay local");
-        Add(table, SharedKind, "CraftingUpgrade", "toggles a workstation connection that is world state");
         Add(table, SharedKind, "FuelPump", "pays with the acting machine's money");
         Add(table, SharedKind, "MinitrainFuelTank", "takes liquid from the acting machine's inventory");
         Add(table, SharedKind, "InteractableCashRegister", "shop register, money is world state");
@@ -274,6 +273,7 @@ internal static class InteractableGuard
         Add(table, HandledKind, "Growing", "CraftHooks owns the grow bed (CraftingBase)");
         Add(table, HandledKind, "grow", "PlantPick asks the area authority to harvest or pull up the plant");
         Add(table, HandledKind, "GrowItem", "PlantPick asks the area authority to pick the fruit");
+        Add(table, HandledKind, "CraftingUpgrade", "InteractableSync asks the authority to toggle it and pushes its state");
         Add(table, HandledKind, "Generator", "PowerSync owns the generator (CraftingBase)");
         Add(table, HandledKind, "Dishwasher", "CraftHooks and PowerSync own it (CraftingBase)");
         Add(table, HandledKind, "BaseShop", "GuestGateHooks owns the shop menu");
