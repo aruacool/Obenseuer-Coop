@@ -109,6 +109,12 @@ internal static class StashWire
         return "SACK|" + reqId.ToString(Inv) + "|" + (ok ? "1" : "0") + "|" + Clean(reason);
     }
 
+    // The host's answer to a guest's request to keep a piece that holds things.
+    public static string Stored(int reqId, bool ok, string reason)
+    {
+        return "SSTORED|" + reqId.ToString(Inv) + "|" + (ok ? "1" : "0") + "|" + Clean(reason);
+    }
+
     // Order does not matter: the same stash always hashes the same.
     public static string Hash(IList<StashEntry> entries)
     {
@@ -177,6 +183,7 @@ internal static class StashWire
                 if (!ParseFloats(f, 4, m.Pos) || !ParseFloats(f, 7, m.Rot) || !ParseFloats(f, 11, m.Child)) return false;
                 break;
             case "SACK":
+            case "SSTORED":
                 if (f.Length != 4 || !Int(f[1], out m.ReqId) || (f[2] != "0" && f[2] != "1")) return false;
                 m.Ok = f[2] == "1";
                 m.Reason = f[3];

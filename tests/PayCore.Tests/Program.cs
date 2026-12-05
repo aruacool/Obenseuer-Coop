@@ -56,6 +56,10 @@ internal static class Program
         Run("StashDiff_PlainAmounts", StashDiff_PlainAmounts);
         Run("StashDiff_IgnoresStored", StashDiff_IgnoresStored);
         Run("StashDiff_StoredKeys", StashDiff_StoredKeys);
+        Run("StashWire_StoredAnswer", StashWire_StoredAnswer);
+        Run("StoreWire_RoundTrips", StoreWire_RoundTrips);
+        Run("StoreWire_RejectsBad", StoreWire_RejectsBad);
+        Run("StoreWire_BlobNames", StoreWire_BlobNames);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
     }
@@ -656,5 +660,66 @@ internal static class Program
         StashDiff.Stored(new List<string> { "k1", "k2" }, new List<StashEntry> { Plain("x", 1), StashEntry.Stored("f", 0, 0, "k2"), StashEntry.Stored("g", 1, 0, "k3") }, out drop, out add);
         Check(drop.Count == 1 && drop[0] == "k1", "drop k1");
         Check(add.Count == 1 && add[0].Key == "k3" && add[0].Id == "g", "add k3");
+    }
+
+    private static void StashWire_StoredAnswer()
+    {
+        StashMsg m = StashOk(StashWire.Stored(4, true, ""));
+        Check(m.Kind == "SSTORED" && m.ReqId == 4 && m.Ok && m.Reason == "", "ok");
+        m = StashOk(StashWire.Stored(9, false, "a|b"));
+        Check(m.Kind == "SSTORED" && m.ReqId == 9 && !m.Ok && m.Reason == "a/b", "refused");
+        StashMsg bad;
+        Check(!StashWire.TryParse("SSTORED|x|1|", out bad), "bad req");
+        Check(!StashWire.TryParse("SSTORED|1|2|", out bad), "bad flag");
+    }
+
+    private static StorePackage Package()
+    {
+        StorePackage p = new StorePackage();
+        p.Id = "Furniture/Storage/shelf_01";
+        p.Skin = 2;
+        p.Alt = 1;
+        p.Parts.Add(new StorePart { Type = "Storage", Guid = "g-1", Json = "{\"a\":\"x|y\nz\",\"n\":3}" });
+        p.Parts.Add(new StorePart { Type = "LiquidStorage", Guid = "g-2", Json = "äא | done" });
+        return p;
+    }
+
+    private static void StoreWire_RoundTrips()
+    {
+        StorePackage p = Package();
+        StorePackage back;
+        Check(StoreWire.TryDecode(StoreWire.Encode(p), out back), "decodes");
+        Check(back.Id == p.Id && back.Skin == 2 && back.Alt == 1 && back.Parts.Count == 2, "header");
+        for (int i = 0; i < 2; i++)
+        {
+            Check(back.Parts[i].Type == p.Parts[i].Type && back.Parts[i].Guid == p.Parts[i].Guid && back.Parts[i].Json == p.Parts[i].Json, "part " + i);
+        }
+        StorePackage empty = new StorePackage { Id = "x", Skin = 0, Alt = 0 };
+        Check(StoreWire.TryDecode(StoreWire.Encode(empty), out back) && back.Parts.Count == 0, "no parts");
+    }
+
+    private static void StoreWire_RejectsBad()
+    {
+        string good = StoreWire.Encode(Package());
+        StorePackage back;
+        Check(!StoreWire.TryDecode(null, out back), "null");
+        Check(!StoreWire.TryDecode("", out back), "empty");
+        Check(!StoreWire.TryDecode(good.Substring(0, good.Length - 3), out back), "truncated");
+        Check(!StoreWire.TryDecode(good + "x", out back), "trailing");
+        Check(!StoreWire.TryDecode(good.Replace("|2\n", "|3\n"), out back), "count mismatch");
+        Check(!StoreWire.TryDecode("PKG1||0|0|0\n", out back), "empty id");
+        Check(!StoreWire.TryDecode("PKG1|x|0|0|65\n", out back), "too many parts");
+        Check(!StoreWire.TryDecode("PKG2|x|0|0|0\n", out back), "unknown version");
+        Check(!StoreWire.TryDecode("PKG1|x|0|0|1\nStorage|g|-5\n", out back), "negative length");
+    }
+
+    private static void StoreWire_BlobNames()
+    {
+        int req;
+        Check(StoreWire.BlobName(12) == "stash.store.12", "name");
+        Check(StoreWire.TryReqId(StoreWire.BlobName(12), out req) && req == 12, "round trip");
+        Check(!StoreWire.TryReqId("coop.container.x", out req), "other blob");
+        Check(!StoreWire.TryReqId("stash.store.", out req), "no number");
+        Check(!StoreWire.TryReqId("stash.store.-1", out req), "negative");
     }
 }

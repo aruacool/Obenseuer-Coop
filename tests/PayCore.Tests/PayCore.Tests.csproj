@@ -20,5 +20,6 @@
     <Compile Include="../../GroupTalkGate.cs" />
     <Compile Include="../../QuestTalkRules.cs" />
     <Compile Include="../../StashWire.cs" />
+    <Compile Include="../../StoreWire.cs" />
   </ItemGroup>
 </Project>
