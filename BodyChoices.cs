@@ -1,48 +1,67 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 
-// The look message for a player who picked an NPC body: "NPC|<character id>". Pure.
+// The look message for a player who picked an NPC body: "NPC|<character key>", the key being the NPC's asset name
+// (unique in the game's Characters folder, unlike its ID number). Pure.
 internal static class NpcLookText
 {
+    public const int MaxKey = 120;
     private const string Prefix = "NPC|";
 
-    public static string Text(int id)
+    public static string Text(string key)
     {
-        return Prefix + id.ToString(CultureInfo.InvariantCulture);
+        return Prefix + Clean(key);
     }
 
-    public static bool TryParse(string text, out int id)
+    public static bool TryParse(string text, out string key)
     {
-        id = -1;
+        key = null;
         if (text == null || !text.StartsWith(Prefix, StringComparison.Ordinal)) return false;
-        return int.TryParse(text.Substring(Prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out id);
+        string rest = text.Substring(Prefix.Length);
+        if (!IsKey(rest)) return false;
+        key = rest;
+        return true;
+    }
+
+    public static bool IsKey(string key)
+    {
+        return !string.IsNullOrEmpty(key) && key.Length <= MaxKey && key.IndexOf('|') < 0 && key.IndexOf('\t') < 0 && key.IndexOf('\n') < 0 && key.IndexOf('\r') < 0;
+    }
+
+    public static string Clean(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return "";
+        string plain = key.Replace('|', '/').Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+        return plain.Length > MaxKey ? plain.Substring(0, MaxKey) : plain;
     }
 }
 
-// The body each save was given, one "key<TAB>choice" per line, where a choice is "own" or "npc:<id>". Pure.
+// The body each save was given, one "save<TAB>choice" per line, where a choice is "own" or "npc:<key>". Pure.
 internal static class BodyChoices
 {
     public const string Own = "own";
     private const string NpcPrefix = "npc:";
 
-    public static string Npc(int id)
+    public static string Npc(string key)
     {
-        return NpcPrefix + id.ToString(CultureInfo.InvariantCulture);
+        return NpcPrefix + NpcLookText.Clean(key);
     }
 
-    public static bool NpcOf(string choice, out int id)
+    public static bool NpcOf(string choice, out string key)
     {
-        id = -1;
+        key = null;
         if (choice == null || !choice.StartsWith(NpcPrefix, StringComparison.Ordinal)) return false;
-        return int.TryParse(choice.Substring(NpcPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out id);
+        string rest = choice.Substring(NpcPrefix.Length);
+        if (!NpcLookText.IsKey(rest)) return false;
+        key = rest;
+        return true;
     }
 
     public static bool IsValid(string choice)
     {
-        int id;
-        return choice == Own || NpcOf(choice, out id);
+        string key;
+        return choice == Own || NpcOf(choice, out key);
     }
 
     public static Dictionary<string, string> Parse(string text)
@@ -73,13 +92,13 @@ internal static class BodyChoices
 
 internal sealed class NpcEntry
 {
-    public readonly int Id;
+    public readonly string Key;
     public readonly string Name;
     public readonly string Job;
 
-    public NpcEntry(int id, string name, string job)
+    public NpcEntry(string key, string name, string job)
     {
-        Id = id;
+        Key = key ?? "";
         Name = name ?? "";
         Job = job ?? "";
     }
@@ -100,7 +119,7 @@ internal static class NpcList
         hits.Sort((a, b) =>
         {
             int byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-            return byName != 0 ? byName : a.Id.CompareTo(b.Id);
+            return byName != 0 ? byName : string.CompareOrdinal(a.Key, b.Key);
         });
         return hits;
     }

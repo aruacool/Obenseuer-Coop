@@ -730,58 +730,57 @@ internal static class Program
 
     private static void NpcLookText_RoundTrips()
     {
-        int id;
-        Check(NpcLookText.Text(42) == "NPC|42", "text");
-        Check(NpcLookText.TryParse("NPC|42", out id) && id == 42, "parse");
-        Check(NpcLookText.TryParse("NPC|0", out id) && id == 0, "zero");
+        string key;
+        Check(NpcLookText.Text("Veikko_Bartender") == "NPC|Veikko_Bartender", "text");
+        Check(NpcLookText.TryParse("NPC|Veikko_Bartender", out key) && key == "Veikko_Bartender", "parse");
+        Check(NpcLookText.Text("a|b") == "NPC|a/b", "pipe cleaned");
     }
 
     private static void NpcLookText_RejectsBad()
     {
-        int id;
-        Check(!NpcLookText.TryParse(null, out id), "null");
-        Check(!NpcLookText.TryParse("APP|1|0", out id), "player look");
-        Check(!NpcLookText.TryParse("NPC|", out id), "empty");
-        Check(!NpcLookText.TryParse("NPC|-3", out id), "negative");
-        Check(!NpcLookText.TryParse("NPC|4|5", out id), "extra field");
-        Check(!NpcLookText.TryParse("NPC|x", out id), "not a number");
+        string key;
+        Check(!NpcLookText.TryParse(null, out key), "null");
+        Check(!NpcLookText.TryParse("APP|1|0", out key), "player look");
+        Check(!NpcLookText.TryParse("NPC|", out key), "empty");
+        Check(!NpcLookText.TryParse("NPC|4|5", out key), "extra field");
+        Check(!NpcLookText.TryParse("NPC|" + new string('x', 200), out key), "too long");
     }
 
     private static void BodyChoices_RoundTrips()
     {
         Dictionary<string, string> all = new Dictionary<string, string>();
-        all["../Coop/7656_abc"] = "npc:12";
+        all["../Coop/7656_abc"] = "npc:Anna";
         all["C:/Saves/Me/Slot1"] = "own";
         Dictionary<string, string> back = BodyChoices.Parse(BodyChoices.Format(all));
-        Check(back.Count == 2 && back["../Coop/7656_abc"] == "npc:12" && back["C:/Saves/Me/Slot1"] == "own", "round trip");
-        int id;
-        Check(BodyChoices.NpcOf("npc:12", out id) && id == 12, "npc of");
-        Check(!BodyChoices.NpcOf("own", out id), "own is no npc");
+        Check(back.Count == 2 && back["../Coop/7656_abc"] == "npc:Anna" && back["C:/Saves/Me/Slot1"] == "own", "round trip");
+        string key;
+        Check(BodyChoices.NpcOf("npc:Anna", out key) && key == "Anna", "npc of");
+        Check(!BodyChoices.NpcOf("own", out key), "own is no npc");
     }
 
     private static void BodyChoices_SkipsBad()
     {
-        Dictionary<string, string> back = BodyChoices.Parse("a\tnpc:3\nbroken line\nb\tnpc:-1\nc\tbanana\n\td\nd\town\r\n");
-        Check(back.Count == 2 && back["a"] == "npc:3" && back["d"] == "own", "only good lines");
+        Dictionary<string, string> back = BodyChoices.Parse("a\tnpc:Bo\nbroken line\nb\tnpc:\nc\tbanana\n\td\nd\town\r\n");
+        Check(back.Count == 2 && back["a"] == "npc:Bo" && back["d"] == "own", "only good lines");
         Check(BodyChoices.Parse(null).Count == 0, "null text");
-        Check(!BodyChoices.IsValid("npc:"), "empty id");
-        Check(BodyChoices.IsValid(BodyChoices.Npc(7)) && BodyChoices.IsValid(BodyChoices.Own), "builders");
+        Check(!BodyChoices.IsValid("npc:"), "empty key");
+        Check(BodyChoices.IsValid(BodyChoices.Npc("Bo")) && BodyChoices.IsValid(BodyChoices.Own), "builders");
     }
 
     private static void NpcList_Filter()
     {
         List<NpcEntry> all = new List<NpcEntry>
         {
-            new NpcEntry(3, "Veikko Rantanen", "Bartender"),
-            new NpcEntry(1, "Anna Aho", ""),
-            new NpcEntry(2, "Pekka Virta", "Police"),
+            new NpcEntry("c3", "Veikko Rantanen", "Bartender"),
+            new NpcEntry("c1", "Anna Aho", ""),
+            new NpcEntry("c2", "Pekka Virta", "Police"),
         };
         List<NpcEntry> sorted = NpcList.Filter(all, "");
-        Check(sorted.Count == 3 && sorted[0].Id == 1 && sorted[1].Id == 2 && sorted[2].Id == 3, "sorted by name");
+        Check(sorted.Count == 3 && sorted[0].Key == "c1" && sorted[1].Key == "c2" && sorted[2].Key == "c3", "sorted by name");
         List<NpcEntry> hit = NpcList.Filter(all, "  police ");
-        Check(hit.Count == 1 && hit[0].Id == 2, "job match, trimmed, any case");
+        Check(hit.Count == 1 && hit[0].Key == "c2", "job match, trimmed, any case");
         hit = NpcList.Filter(all, "AN");
-        Check(hit.Count == 2 && hit[0].Id == 1 && hit[1].Id == 3, "name match");
+        Check(hit.Count == 2 && hit[0].Key == "c1" && hit[1].Key == "c3", "name match");
         Check(NpcList.Filter(all, "zzz").Count == 0, "no match");
     }
 }
