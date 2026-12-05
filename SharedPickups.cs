@@ -16,7 +16,6 @@ internal enum PickupWay
 internal static class SharedPickups
 {
     private static readonly FieldInfo PackageTaskItems = AccessTools.Field(typeof(CollectiblePackage), "taskItems");
-    private static readonly FieldInfo PackageFurniture = AccessTools.Field(typeof(CollectiblePackage), "furnitures");
 
     public static PickupWay WayOf(Collectible item)
     {
@@ -24,13 +23,14 @@ internal static class SharedPickups
         if (item is CollectibleNote || item is CollectibleRecipe || item is CollectibleRecipes || item is CollectibleRecipeBook) return PickupWay.Local;
         if (item is CollectibleStartPackage) return PickupWay.Refuse;
         CollectiblePackage package = item as CollectiblePackage;
-        if (package != null) return Carries(package, PackageTaskItems) || Carries(package, PackageFurniture) ? PickupWay.Refuse : PickupWay.Claim;
+        if (package != null) return Carries(package, PackageTaskItems) ? PickupWay.Refuse : PickupWay.Claim;
+        if (item is FurnitureCollectable) return PickupWay.Claim;
         if (item is WastelandGlow) return ItemHost.Respawns(item) ? PickupWay.Local : PickupWay.Claim;
         return PickupWay.Refuse;
     }
 
-    // A package's quest items and furniture would land in world state the guest does not keep, so such
-    // packages wait for quest and furniture sharing.
+    // A package's quest items would land in quest state the guest does not keep, so such packages wait for
+    // quest item sharing. Furniture is fine: it lands in the guest's stash, which the host's shared stash follows.
     private static bool Carries(CollectiblePackage package, FieldInfo field)
     {
         if (field == null) return true;
