@@ -135,6 +135,7 @@ public class Plugin : BaseUnityPlugin
         if (!TenementState.Install()) CoopLog.Log.Error("coop: tenement state hooks did not install");
         if (!TenantActions.Install()) CoopLog.Log.Error("coop: tenant action hooks did not install");
         if (!RenovationGuard.Install()) CoopLog.Log.Error("coop: renovation guard did not install");
+        if (!RenovationSync.Install()) CoopLog.Log.Error("coop: renovation purchase hooks did not install, guests cannot buy renovations");
         if (!TenementRentHooks.Install()) CoopLog.Log.Error("the tenement rent guard did not install, a guest can be paid rent on top of the host");
         if (!TimerScale.Install(Config)) CoopLog.Log.Error("the timer scale hooks did not install, timed gameplay runs at real time");
         if (Config.Bind("Debug", "WorldShipSelfCheck", false, "Runs the join ticket pack and SHA-256 self check at start and logs the result.").Value) WorldShip.SelfCheck();
@@ -195,6 +196,9 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(CraftWire.Channel, OnCraft)) CoopLog.Log.Error("channel " + CraftWire.Channel + " is owned by another mod, station crafting is off");
         if (!TenementState.Register()) CoopLog.Log.Error("coop: tenement state channel unavailable");
         if (!TenantActions.Register()) CoopLog.Log.Error("coop: tenant action channel unavailable");
+        if (!RenovationSync.Register()) CoopLog.Log.Error("coop: renovation channel unavailable, guests cannot buy renovations");
+        if (Session.Register(RentSync.Channel, RentSync.Handle)) RentSync.Ready = TenementRentHooks.Ready;
+        else CoopLog.Log.Error("coop: rent channel unavailable, rent stays with the host");
         if (!Session.Register(TimerScale.Channel, TimerScale.Handle)) CoopLog.Log.Error("channel " + TimerScale.Channel + " is owned by another mod, timer scaling is off");
         Events.SceneLoaded += scene =>
         {
@@ -269,6 +273,8 @@ public class Plugin : BaseUnityPlugin
             GuestProfile.Tick();
             WorldSync.Tick();
             TenementState.Tick();
+            RenovationSync.Tick();
+            RentSync.Tick();
             TickBuild();
             FreeRoam.WatchAuthority();
             PowerSync.Tick();
@@ -400,6 +406,7 @@ public class Plugin : BaseUnityPlugin
             QuestGuest.Reset();
             TenantActions.Reset();
             TenementState.Reset();
+            RenovationSync.Reset();
             QuestStart.Reset();
             CoopPopup.EndLobby(Session.LeftDeliberately);
             VendHost.Reset();

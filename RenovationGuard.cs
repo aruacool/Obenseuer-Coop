@@ -2,7 +2,8 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 
-// Safety gate until the host-validated renovation transaction is available.
+// Keeps a guest's copy of the tenement from changing on its own: renovations and tenant changes run
+// on the host (RenovationGuestFlow/RenovationHostFlow, TenantActions) and arrive as host snapshots.
 internal static class RenovationGuard
 {
     private static bool installed;
@@ -58,10 +59,16 @@ internal static class RenovationGuard
         return !GuestSession.InHostWorld || TenementState.Applying;
     }
 
-    public static bool Prefix()
+    // Guests ask the host (RenovationGuestFlow); the host's own presses wait while a guest's
+    // purchase is open so they cannot take the upgrade the guest is paying for.
+    public static bool Prefix(UpgradeUI __instance)
     {
+        if (Session.IsHost && RenovationHostFlow.Holding)
+        {
+            GuestGate.Notice("renovation", "A guest's renovation payment is being settled, try again in a moment");
+            return false;
+        }
         if (!GuestSession.InHostWorld) return true;
-        GuestGate.Notice("renovation", "Only the host can start or complete renovations for now");
-        return false;
+        return RenovationGuestFlow.OnButton(__instance);
     }
 }

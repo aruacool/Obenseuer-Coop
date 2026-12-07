@@ -2,30 +2,51 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using ObenseuerCore;
+using UnityEngine;
 
-// Host half of the reserved/charged/applied protocol. Not registered until the caller has
-// installed the matching guest flow and reviewed save-boundary and reconnect behavior.
+// Host half of the reserved/paid/executing/applied renovation protocol. The guest's messages move a
+// transaction forward, and the host's own tick finishes what a guest cannot: a guest who left (its
+// newest stored profile decides whether it paid), a paid transaction whose apply was blocked for a
+// moment, and an execution from before a reload (the loaded world decides whether it ran).
 internal static class RenovationHostFlow
 {
+    private const float TickEvery = 2f;
     private static RenovationLedger ledger = new RenovationLedger();
     private static string ledgerPath;
     private static string applyingId;
+    private static readonly HashSet<string> executedThisLoad = new HashSet<string>(StringComparer.Ordinal);
     private static bool installed;
     private static bool faulted;
+    private static float nextTick;
 
     public static void Install()
     {
         if (installed) return;
         SaveController.SavingDone += OnSavingDone;
+        SaveController.PlayerWillLoadGame += OnWillLoad;
         installed = true;
     }
 
-    public static bool Busy
+    private static void OnWillLoad()
+    {
+        applyingId = null;
+        executedThisLoad.Clear();
+        ledgerPath = null;
+    }
+
+    public static void Reset()
+    {
+        nextTick = 0f;
+    }
+
+    // A guest's transaction is open: the host's own renovation presses wait so they cannot take the
+    // upgrade the guest is paying for.
+    public static bool Holding
     {
         get
         {
-            if (!Session.IsHost || !Session.IsInLobby) return false;
-            return !EnsureLoaded() || ledger.Pending().Count != 0;
+            if (!Session.IsHost || !Session.IsInLobby || !EnsureLoaded()) return false;
+            return ledger.Pending().Count != 0;
         }
     }
 
@@ -33,7 +54,7 @@ internal static class RenovationHostFlow
     {
         try
         {
-            if (!Session.IsHost || !Session.IsInLobby || !Session.Peers.Contains(peer) || message == null || message.Actor != peer || !EnsureLoaded()) return;
+            if (!installed || !Session.IsHost || !Session.IsInLobby || !Session.Peers.Contains(peer) || message == null || message.Actor != peer || !EnsureLoaded()) return;
             if (message.Kind == "REQ") Request(peer, message);
             else if (message.Kind == "CANCEL") Cancel(peer, message);
             else if (message.Kind == "PAID") Paid(peer, message);
@@ -65,6 +86,7 @@ internal static class RenovationHostFlow
             return;
         }
         if (!Persist(before)) return;
+        CoopLog.Log.Info("coop: renovation " + message.Id + " reserved for guest " + peer + " (" + message.Target + (message.Final ? ", final payment" : "") + ")");
         Session.Send(peer, RenovationWire.Channel, quote, true);
     }
 
@@ -79,7 +101,11 @@ internal static class RenovationHostFlow
         }
         if (record.Stage != RenovationStage.Reserved) return;
         string before = ledger.Serialize();
-        if (ledger.Cancel(message.Id) && Persist(before)) Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, false), true);
+        if (ledger.Cancel(message.Id) && Persist(before))
+        {
+            CoopLog.Log.Info("coop: renovation " + message.Id + " cancelled by guest " + peer);
+            Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, false), true);
+        }
     }
 
     private static void Paid(ulong peer, RenovationMessage message)
@@ -88,12 +114,13 @@ internal static class RenovationHostFlow
         if (!ledger.TryGet(message.Id, out record) || record.Guest != peer) return;
         if (record.Stage == RenovationStage.Applied)
         {
-            if (record.ProfileHash == message.ProfileHash && AppliedInCurrentWorld(record)) Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, true), true);
+            if (AppliedInCurrentWorld(record) && (record.ProfileHash == message.ProfileHash || StoredPaid(peer, record.Id)))
+                Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, true), true);
             return;
         }
-        if (record.Stage == RenovationStage.Executing)
+        if (record.Stage == RenovationStage.Cancelled)
         {
-            if (record.ProfileHash == message.ProfileHash) Session.Send(peer, RenovationWire.Channel, RenovationWire.Verified(message.Id, peer), true);
+            Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, false), true);
             return;
         }
         if (record.Stage == RenovationStage.Reserved)
@@ -101,21 +128,92 @@ internal static class RenovationHostFlow
             if (!RenovationProfileGame.Stored(peer, message.ProfileHash, message.Id)) return;
             string beforePaid = ledger.Serialize();
             if (!ledger.Paid(message.Id, message.ProfileHash) || !Persist(beforePaid)) return;
+            CoopLog.Log.Info("coop: renovation " + message.Id + " paid by guest " + peer);
             ledger.TryGet(message.Id, out record);
         }
-        if (record.Stage != RenovationStage.Paid || record.ProfileHash != message.ProfileHash) return;
+        if (record.ProfileHash != message.ProfileHash && !StoredPaid(peer, record.Id)) return;
         Session.Send(peer, RenovationWire.Channel, RenovationWire.Verified(message.Id, peer), true);
+        if (record.Stage == RenovationStage.Paid) Execute(record);
+    }
+
+    private static bool StoredPaid(ulong guest, string id)
+    {
+        string hash;
+        return RenovationProfileGame.StoredReceipt(guest, id, out hash);
+    }
+
+    // Runs a paid transaction in the host's game. The ledger says Executing before the game changes, so
+    // a crash in between is never run again blindly (see Settle for the reload case).
+    private static void Execute(RenovationRecord record)
+    {
+        if (record == null || record.Stage != RenovationStage.Paid || !string.IsNullOrEmpty(applyingId)) return;
         string current;
-        if (!RenovationQuoteGame.TryQuote(record.Id, peer, record.Target, record.Contractor, record.Final, out current) || current != record.Quote) return;
+        if (!RenovationQuoteGame.TryQuote(record.Id, record.Guest, record.Target, record.Contractor, record.Final, out current)) return;
+        if (current != record.Quote)
+        {
+            CoopLog.Once("renovation.requote." + record.Id, "coop: renovation " + record.Id + " is paid but its price changed; it waits for the host's game to match the paid quote");
+            return;
+        }
         string beforeExecuting = ledger.Serialize();
-        if (!ledger.BeginApply(message.Id) || !Persist(beforeExecuting)) return;
-        RenovationApplyOutcome outcome = RenovationApplyGame.Apply(record.Id, peer, record.Target, record.Contractor, record.Final, record.Quote);
+        if (!ledger.BeginApply(record.Id) || !Persist(beforeExecuting)) return;
+        executedThisLoad.Add(record.Id);
+        RenovationApplyOutcome outcome = RenovationApplyGame.Apply(record.Id, record.Guest, record.Target, record.Contractor, record.Final, record.Quote);
         if (outcome == RenovationApplyOutcome.Applied)
         {
-            applyingId = message.Id;
-            GuestGate.Notice("renovation", "A guest started a renovation. Save the game to finish the transaction.");
+            applyingId = record.Id;
+            CoopLog.Log.Info("coop: renovation " + record.Id + " applied for guest " + record.Guest + ", confirmed at the next save");
+            GuestGate.Notice("renovation", "A guest's renovation started. Save the game to finish the guest's payment.");
         }
-        else CoopLog.Log.Error("coop: renovation " + message.Id + " is unresolved after entering the host game action (" + outcome + ")");
+        else CoopLog.Log.Error("coop: renovation " + record.Id + " is unresolved after entering the host game action (" + outcome + "); it is not retried");
+    }
+
+    public static void Tick()
+    {
+        try
+        {
+            if (!installed || !Session.IsHost || !Session.IsInLobby || !Session.LocalInWorld || SaveData.Busy || SaveController.Loading) return;
+            if (Time.unscaledTime < nextTick) return;
+            nextTick = Time.unscaledTime + TickEvery;
+            if (TenementController.instance == null || !EnsureLoaded()) return;
+            foreach (RenovationRecord record in ledger.Pending())
+            {
+                if (record.Stage == RenovationStage.Reserved && !Session.Peers.Contains(record.Guest)) SettleAbsent(record);
+                else if (record.Stage == RenovationStage.Paid) Execute(record);
+                else if (record.Stage == RenovationStage.Executing && !executedThisLoad.Contains(record.Id)) SettleReloaded(record);
+            }
+        }
+        catch (Exception e) { CoopLog.Once("RenovationHostFlow.Tick", e); }
+    }
+
+    // The guest left with the transaction reserved. When it rejoins it gets its newest stored profile
+    // back, so that profile decides: it carries the payment receipt (paid) or it does not (cancelled).
+    private static void SettleAbsent(RenovationRecord record)
+    {
+        string hash;
+        string before = ledger.Serialize();
+        if (RenovationProfileGame.StoredReceipt(record.Guest, record.Id, out hash))
+        {
+            if (ledger.Paid(record.Id, hash) && Persist(before))
+                CoopLog.Log.Info("coop: renovation " + record.Id + ": guest " + record.Guest + " left after paying, the host finishes it");
+        }
+        else if (ledger.Cancel(record.Id) && Persist(before))
+            CoopLog.Log.Info("coop: renovation " + record.Id + ": guest " + record.Guest + " left before paying, cancelled");
+    }
+
+    // An execution recorded before this game load. The loaded world is a save: if it has the
+    // renovation the save confirmed it; if not the save never had it and it runs again.
+    private static void SettleReloaded(RenovationRecord record)
+    {
+        string before = ledger.Serialize();
+        if (AppliedInCurrentWorld(record))
+        {
+            if (!ledger.Apply(record.Id) || !Persist(before)) return;
+            CoopLog.Log.Info("coop: renovation " + record.Id + " found in the loaded save, confirmed");
+            if (Session.Peers.Contains(record.Guest)) Session.Send(record.Guest, RenovationWire.Channel, RenovationWire.Result(record.Id, record.Guest, true), true);
+            return;
+        }
+        if (ledger.Retry(record.Id) && Persist(before))
+            CoopLog.Log.Info("coop: renovation " + record.Id + " was not in the loaded save, it runs again");
     }
 
     private static void OnSavingDone()
@@ -128,6 +226,7 @@ internal static class RenovationHostFlow
             string before = ledger.Serialize();
             if (!ledger.Apply(record.Id) || !Persist(before)) return;
             applyingId = null;
+            CoopLog.Log.Info("coop: renovation " + record.Id + " saved, guest " + record.Guest + "'s payment is final");
             if (Session.Peers.Contains(record.Guest)) Session.Send(record.Guest, RenovationWire.Channel, RenovationWire.Result(record.Id, record.Guest, true), true);
         }
         catch (Exception e) { CoopLog.Once("RenovationHostFlow.OnSavingDone", e); }
@@ -157,7 +256,7 @@ internal static class RenovationHostFlow
             if (File.Exists(path) && !RenovationLedgerStore.Load(path, fresh))
             {
                 faulted = true;
-                CoopLog.Log.Error("coop: renovation ledger is invalid; purchases are disabled");
+                CoopLog.Log.Error("coop: renovation ledger " + path + " is invalid; guest renovation purchases are off");
                 return false;
             }
             ledger = fresh;

@@ -22,4 +22,27 @@ internal static class RenovationProfileGame
             return false;
         }
     }
+
+    // For a guest who is gone: whether the newest profile the host stored for it (the one the guest
+    // gets back when it rejoins) already paid this transaction, and that profile's hash.
+    public static bool StoredReceipt(ulong guest, string transactionId, out string fullHash)
+    {
+        fullHash = null;
+        try
+        {
+            if (!Session.IsHost || string.IsNullOrEmpty(SaveController.LastSaveFolderPath)) return false;
+            string path = ProfileStore.Find(SaveController.LastSaveFolderPath, guest);
+            if (path == null) return false;
+            byte[] bytes = File.ReadAllBytes(path);
+            ProfileReceipts receipts = new ProfileReceipts();
+            if (!receipts.Restore(bytes) || !receipts.Contains(transactionId)) return false;
+            fullHash = RenovationGuestJournal.Hash(bytes);
+            return true;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("RenovationProfileGame.StoredReceipt", e);
+            return false;
+        }
+    }
 }

@@ -5,6 +5,7 @@ using HarmonyLib;
 internal static class TenementRentHooks
 {
     private static bool installed;
+    public static bool Ready { get { return installed; } }
 
     public static bool Install()
     {

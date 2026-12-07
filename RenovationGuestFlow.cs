@@ -4,8 +4,8 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
-// Guest half of the renovation protocol. Keep disabled until the caller installs the host flow,
-// wires the channel/tick, and validates save, reconnect and conflicting-action behavior in game.
+// Guest half of the renovation protocol. Wired through RenovationGuard (the button), RenovationSync
+// (the channel) and Plugin (tick and reset).
 internal static class RenovationGuestFlow
 {
     private static readonly FieldInfo UpgradeField = AccessTools.Field(typeof(UpgradeUI), "upgrade");
@@ -223,6 +223,21 @@ internal static class RenovationGuestFlow
         RenovationGuestRecord record;
         if (!JournalPath(out path) || !File.Exists(path)) return;
         RenovationMessage saved;
+        if (RenovationGuestJournal.Load(path, out record) && RenovationWire.TryParse(record.Request, out saved) && saved.Actor == Session.Me &&
+            record.Stage == RenovationGuestStage.Charged && !GuestProfile.Receipts.Contains(saved.Id))
+        {
+            // The profile this guest got back has no receipt: the paid profile never reached the host,
+            // so the wallet and items are as they were before paying. Nothing was spent.
+            try
+            {
+                File.Delete(path);
+                Session.Send(Session.HostId, RenovationWire.Channel, RenovationWire.Cancel(saved.Id, Session.Me), true);
+                CoopLog.Log.Info("coop: renovation " + saved.Id + " was paid while disconnected and never reached the host; dropped, nothing was spent");
+                GuestGate.Notice("renovation", "Your unfinished renovation was not paid, nothing was spent");
+            }
+            catch (Exception e) { CoopLog.Once("RenovationGuestFlow.DropUnsent", e); }
+            return;
+        }
         if (!RenovationGuestJournal.Load(path, out record) || !RenovationWire.TryParse(record.Request, out saved) || saved.Actor != Session.Me || !GuestProfile.Receipts.Contains(saved.Id))
         {
             GuestGate.Notice("renovation", "An unfinished renovation needs recovery; do not retry it");

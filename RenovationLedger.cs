@@ -146,6 +146,16 @@ internal sealed class RenovationLedger
         return true;
     }
 
+    // Only for an execution recorded before the current game load whose effect the loaded world
+    // does not contain: the save never had it, so running it again cannot apply it twice.
+    public bool Retry(string id)
+    {
+        Entry entry;
+        if (id == null || !entries.TryGetValue(id, out entry) || entry.Stage != RenovationStage.Executing) return false;
+        entry.Stage = RenovationStage.Paid;
+        return true;
+    }
+
     public bool Apply(string id)
     {
         Entry entry;

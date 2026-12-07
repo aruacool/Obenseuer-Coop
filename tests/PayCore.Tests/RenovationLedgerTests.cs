@@ -24,6 +24,11 @@ internal static class RenovationLedgerTests
         RenovationLedger interrupted = new RenovationLedger();
         Assert(interrupted.TryLoad(ledger.Serialize()) && interrupted.StateOf("request1") == RenovationStage.Executing, "interrupted game execution was not preserved");
         Assert(!interrupted.BeginApply("request1"), "interrupted execution was automatically retried");
+        Assert(!interrupted.Retry("missing"), "an unknown request was retried");
+        Assert(interrupted.Retry("request1") && interrupted.StateOf("request1") == RenovationStage.Paid, "an execution the loaded world lacks could not be retried");
+        Assert(!interrupted.Retry("request1"), "a paid request was retried as if it had executed");
+        Assert(interrupted.BeginApply("request1"), "a retried request could not execute again");
+        Assert(interrupted.Apply("request1") && !interrupted.Retry("request1"), "an applied request was sent back to paid");
         Assert(ledger.Apply("request1") && ledger.Apply("request1"), "apply or duplicate acknowledgement failed");
         string saved = ledger.Serialize();
         RenovationLedger reloaded = new RenovationLedger();
