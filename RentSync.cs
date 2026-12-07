@@ -64,7 +64,13 @@ internal static class RentSync
         if (!Ready || !Session.IsHost || !Session.IsInLobby || Session.Me == 0 || SaveData.Busy || SaveController.Loading) return;
         if (!EnsureJournal()) return;
         ulong anchor;
-        if (!TryAnchor(out anchor) || anchor < journal.Watermark) { Fault("the loaded rent date is older than the shared rent record"); return; }
+        if (!TryAnchor(out anchor)) return;
+        if (anchor < journal.Watermark)
+        {
+            // An older save was loaded: these payment times were shared once already, the host keeps them.
+            CoopLog.Once("rent.replay." + journalWorld, "coop: rent paid again after loading an older save stays with the host until the game passes the last shared payment");
+            return;
+        }
         List<ulong> list = new List<ulong>();
         list.Add(Session.Me);
         foreach (ulong peer in Session.Peers) if (peer != 0 && !list.Contains(peer)) list.Add(peer);
@@ -84,14 +90,16 @@ internal static class RentSync
         long units = real ? Mathf.RoundToInt(amount * 10f) : (long)amount;
         if (units <= 0) return null;
         ulong anchor;
-        if (!TryAnchor(out anchor) || anchor == 0 || journal == null || faulted) return null;
+        if (!TryAnchor(out anchor) || anchor == 0 || journal == null || faulted || anchor <= journal.Watermark) return null;
         List<RentShare> shares = RentBatch.Plan(real ? 0 : units, real ? units : 0, players);
         if (shares == null) return null;
         List<RentMessage> remote = new List<RentMessage>();
+        // What the whole units leave over (RM finer than tenths) stays with the host, so nothing is made or lost.
+        float leftover = amount - (real ? units / 10f : (float)units);
         float hostAmount = amount;
         foreach (RentShare share in shares)
         {
-            if (share.Peer == Session.Me) hostAmount = real ? (float)share.RmTenths / 10f : (float)share.Oc;
+            if (share.Peer == Session.Me) hostAmount = (real ? (float)share.RmTenths / 10f : (float)share.Oc) + leftover;
             else if (share.Oc != 0 || share.RmTenths != 0)
             {
                 remote.Add(new RentMessage { Id = PaymentId(journalWorld, anchor, share.Peer, real), Peer = share.Peer, Oc = share.Oc, RmTenths = share.RmTenths });

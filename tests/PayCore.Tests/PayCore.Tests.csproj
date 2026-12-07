@@ -13,6 +13,7 @@
     <Compile Include="../../RentWire.cs" />
     <Compile Include="../../RentBatch.cs" />
     <Compile Include="../../RentSplit.cs" />
+    <Compile Include="../../RentJournal.cs" />
     <Compile Include="../../TenantActionWire.cs" />
     <Compile Include="../../RenovationWire.cs" />
     <Compile Include="../../RenovationGuestJournal.cs" />

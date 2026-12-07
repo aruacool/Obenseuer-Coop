@@ -80,9 +80,12 @@ internal sealed class RentJournal
         return true;
     }
 
+    // A load: shares the loaded save never contained are dropped. Loading a save older than a shared
+    // payment is allowed; the watermark stays, so payment times shared once are never shared again.
     public bool Reconcile(ulong loadedAnchor)
     {
-        if (!ConfirmSaved(loadedAnchor)) return false;
+        if (data.Uncertain) return false;
+        if (loadedAnchor >= data.Watermark && !ConfirmSaved(loadedAnchor)) return false;
         data.Entries.RemoveAll(delegate (RentJournalEntry entry) { return !entry.Committed && entry.Anchor > loadedAnchor; });
         return true;
     }
