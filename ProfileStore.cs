@@ -86,7 +86,7 @@ internal static class ProfileStore
             return false;
         }
         lastStoredAt[guest] = Time.unscaledTime;
-        string sha = GuestProfile.Sha8(data);
+        string sha = GuestProfile.Sha256(data);
         Session.Send(guest, GuestProfile.Channel, "PACK|" + sha, true);
         CoopLog.Log.Info("coop: stored the profile of " + guest + " in " + written + " of " + paths.Count + " slot(s) (" + data.Length + " bytes, " + sha + ")");
         return true;
@@ -95,7 +95,7 @@ internal static class ProfileStore
     private static void Refuse(ulong guest, string kind, byte[] data)
     {
         if (data == null || data.Length == 0) return;
-        Session.Send(guest, GuestProfile.Channel, "NAK|" + kind + "|" + GuestProfile.Sha8(data), true);
+        Session.Send(guest, GuestProfile.Channel, "NAK|" + kind + "|" + GuestProfile.Sha256(data), true);
     }
 
     public static bool StoredAfter(ulong guest, float when)

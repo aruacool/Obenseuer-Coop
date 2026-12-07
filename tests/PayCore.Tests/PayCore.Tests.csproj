@@ -6,6 +6,16 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <Compile Include="../../ProfileReceipts.cs" />
+    <Compile Include="../../RenovationLedger.cs" />
+    <Compile Include="../../TenementWire.cs" />
+    <Compile Include="../../RentWire.cs" />
+    <Compile Include="../../RentBatch.cs" />
+    <Compile Include="../../RentSplit.cs" />
+    <Compile Include="../../TenantActionWire.cs" />
+    <Compile Include="../../RenovationWire.cs" />
+    <Compile Include="../../RenovationGuestJournal.cs" />
     <Compile Include="../../PayCore.cs" />
     <Compile Include="../../BackgroundPolicy.cs" />
     <Compile Include="../../StallClock.cs" />

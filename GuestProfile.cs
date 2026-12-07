@@ -10,6 +10,7 @@ using UnityEngine;
 
 internal static class GuestProfile
 {
+    public static readonly ProfileReceipts Receipts = new ProfileReceipts();
     public const string Channel = "profile";
     public const string BlobName = "profile";
     private const float Periodic = 60f;
@@ -131,7 +132,8 @@ internal static class GuestProfile
         dueReason = "";
         if (!Session.IsGuest) return;
         pending = bytes;
-        pendingSha = Sha8(bytes);
+        pendingSha = Sha256(bytes);
+        Receipts.Track(pendingSha, bytes);
         pendingAt = Time.unscaledTime;
         Send(reason);
     }
@@ -183,7 +185,12 @@ internal static class GuestProfile
             GlobalField.SetValue(null, oldGlobal);
             LevelField.SetValue(null, oldLevel);
         }
-        byte[] bytes = new UTF8Encoding(false).GetBytes(json);
+        byte[] bytes = Receipts.Embed(new UTF8Encoding(false).GetBytes(json));
+        if (bytes == null)
+        {
+            error = "the transaction receipts could not be included in the profile";
+            return null;
+        }
         if (bytes.Length > MaxBytes)
         {
             error = "the profile is " + bytes.Length + " bytes";
@@ -328,7 +335,8 @@ internal static class GuestProfile
         if (bytes == null || bytes.Length == 0) return;
         lastPacked = bytes;
         pending = bytes;
-        pendingSha = Sha8(bytes);
+        pendingSha = Sha256(bytes);
+        Receipts.Track(pendingSha, bytes);
         pendingAt = Time.unscaledTime;
         lastSend = 0f;
         ackedSha = "";
@@ -411,6 +419,7 @@ internal static class GuestProfile
         bool ours = string.Equals(sha, pendingSha, StringComparison.Ordinal);
         if (ours && pending != null) lastPacked = pending;
         ackedSha = sha;
+        Receipts.Ack(sha);
         if (ours)
         {
             pending = null;
@@ -513,13 +522,13 @@ internal static class GuestProfile
         }
     }
 
-    public static string Sha8(byte[] data)
+    public static string Sha256(byte[] data)
     {
         using (SHA256 sha = SHA256.Create())
         {
             byte[] hash = sha.ComputeHash(data);
             StringBuilder text = new StringBuilder();
-            for (int i = 0; i < 4; i++) text.Append(hash[i].ToString("x2"));
+            for (int i = 0; i < hash.Length; i++) text.Append(hash[i].ToString("x2"));
             return text.ToString();
         }
     }

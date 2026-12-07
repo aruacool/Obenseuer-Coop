@@ -30,6 +30,12 @@ internal static partial class GuestWorld
         byte[] profile;
         bool fromMirror;
         ProfileMirror.Choose(ticket, out profile, out fromMirror);
+        if (!GuestProfile.Receipts.Restore(profile))
+        {
+            error = "the profile transaction receipts are invalid";
+            return false;
+        }
+        if (!fromMirror && profile != null) GuestProfile.Receipts.ConfirmRestored(GuestProfile.Sha256(profile));
         byte[] globals;
         int hostCount;
         int removedCount;

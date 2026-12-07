@@ -331,6 +331,7 @@ internal static partial class GuestWorld
         bool follow = followLoad;
         followLoad = false;
         GuestSession.MarkLoaded();
+        TenementState.Resync();
         QuestGuest.Resync();
         spawnDue = true;
         spawnAt = Time.realtimeSinceStartup + SpawnDelay;
@@ -355,6 +356,9 @@ internal static partial class GuestWorld
         if (!ProfileHooks.Ready) missing = With(missing, "profile");
         if (!QuestHooks.Ready) missing = With(missing, "quest");
         if (!VendHooks.Ready) missing = With(missing, "vending");
+        if (!TenementState.Ready) missing = With(missing, "tenement state");
+        if (!TenantActions.Ready) missing = With(missing, "tenant actions");
+        if (!RenovationGuard.Ready) missing = With(missing, "renovation guard");
         return missing.Length == 0 ? "" : "The " + missing + " hooks are not installed.";
     }
 

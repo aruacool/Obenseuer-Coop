@@ -8,6 +8,18 @@ internal static class Program
 
     private static int Main()
     {
+        Run("ProfileReceipts_Checkpoints", ProfileReceiptsTests.Run);
+        Run("RenovationLedger_Transitions", RenovationLedgerTests.Run);
+        Run("TenementWire_Snapshots", TenementWireTests.Run);
+        Run("RentSplit_OnlyRentCredits", RentSplit_OnlyRentCredits);
+        Run("RentWire_ValidatesMessages", RentWire_ValidatesMessages);
+        Run("RentLedger_DeduplicatesAndAuthenticates", RentLedger_DeduplicatesAndAuthenticates);
+        Run("RentBatch_StableAndConserving", RentBatch_StableAndConserving);
+        Run("RentBatch_RejectsInvalid", RentBatch_RejectsInvalid);
+        Run("RentSplit_ConservesAndRejectsInvalid", RentSplit_ConservesAndRejectsInvalid);
+        Run("TenantWireTests", TenantWireTests.Run);
+        Run("RenovationWireTests", RenovationWireTests.Run);
+        Run("RenovationGuestJournalTests", RenovationGuestJournalTests.Run);
         Run("Parse_Oc", Parse_Oc);
         Run("Parse_Rm", Parse_Rm);
         Run("Parse_SpacedName", Parse_SpacedName);
@@ -71,6 +83,60 @@ internal static class Program
         Run("MachineWire_RejectsBad", MachineWire_RejectsBad);
         Console.WriteLine(failed == 0 ? "ALL PASS" : failed + " FAILED");
         return failed == 0 ? 0 : 1;
+    }
+
+    private static void RentSplit_OnlyRentCredits()
+    {
+        Check(RentSplit.IsRentCredit(0, false) && RentSplit.IsRentCredit(1, true), "rent OC and RM credits");
+        Check(!RentSplit.IsRentCredit(2, false), "utility payment must not be split");
+        Check(!RentSplit.IsRentCredit(0, true) && !RentSplit.IsRentCredit(1, false), "unexpected call order refused");
+    }
+
+    private static void RentWire_ValidatesMessages()
+    {
+        RentMessage msg;
+        Check(RentWire.TryParse(RentWire.Payment("123abc", 42, 3, 7), out msg), "payment parses");
+        Check(msg.Id == "123abc" && msg.Peer == 42 && msg.Oc == 3 && msg.RmTenths == 7 && !msg.Ack, "payment fields");
+        Check(RentWire.TryParse(RentWire.Ack("123abc", 42), out msg) && msg.Ack, "ack parses");
+        Check(!RentWire.TryParse("RENT|id|42|-1|0", out msg), "negative rejected");
+        Check(!RentWire.TryParse("RENT|a|0|1|0", out msg), "invalid peer rejected");
+        Check(!RentWire.TryParse("RENT|a|42|0|0", out msg), "empty payment rejected");
+        Check(!RentWire.TryParse("ACK|bad id|42", out msg), "bad id rejected");
+    }
+
+    private static void RentLedger_DeduplicatesAndAuthenticates()
+    {
+        RentLedger l = new RentLedger();
+        Check(l.Add("abc", 7, 5, 1), "payment enqueued");
+        Check(!l.Add("abc", 7, 5, 1), "duplicate id refused");
+        Check(!l.Acknowledge("abc", 8) && l.PendingCount == 1, "wrong peer cannot acknowledge");
+        Check(l.Acknowledge("abc", 7) && l.PendingCount == 0, "recipient can acknowledge");
+        Check(l.FirstDelivery("abc") && !l.FirstDelivery("abc"), "payment is applied once");
+    }
+
+    private static void RentBatch_StableAndConserving()
+    {
+        List<RentShare> shares = RentBatch.Plan(10, 7, new ulong[] { 7, 3, 5 });
+        Check(shares != null && shares.Count == 3, "three shares");
+        Check(shares[0].Peer == 3 && shares[0].Oc == 4 && shares[0].RmTenths == 3, "lowest id receives remainder");
+        Check(shares[1].Peer == 5 && shares[1].Oc == 3 && shares[1].RmTenths == 2, "middle share");
+        Check(shares[2].Peer == 7 && shares[2].Oc == 3 && shares[2].RmTenths == 2, "final share");
+    }
+
+    private static void RentBatch_RejectsInvalid()
+    {
+        Check(RentBatch.Plan(-1, 0, new ulong[] { 1 }) == null, "negative rent");
+        Check(RentBatch.Plan(1, 0, new ulong[] { 1, 1 }) == null, "duplicate player");
+        Check(RentBatch.Plan(1, 0, new ulong[] { 0 }) == null, "zero player id");
+        Check(RentBatch.Plan(1, 0, new ulong[0]) == null, "no players");
+    }
+
+    private static void RentSplit_ConservesAndRejectsInvalid()
+    {
+        Check(RentSplit.Share(10, 3, 0) == 4, "first gets remainder");
+        Check(RentSplit.Share(10, 3, 1) == 3 && RentSplit.Share(10, 3, 2) == 3, "all shares add to total");
+        Check(RentSplit.Share(2, 4, 3) == 0, "small rent is shared without creating money");
+        Check(RentSplit.Share(-1, 2, 0) == -1 && RentSplit.Share(1, 0, 0) == -1 && RentSplit.Share(1, 2, 2) == -1, "invalid input refused");
     }
 
     private static void Run(string name, Action test)

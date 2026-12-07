@@ -132,6 +132,9 @@ public class Plugin : BaseUnityPlugin
         VendHost.Init();
         VendGuest.Init();
         VendHooks.Install();
+        if (!TenementState.Install()) CoopLog.Log.Error("coop: tenement state hooks did not install");
+        if (!TenantActions.Install()) CoopLog.Log.Error("coop: tenant action hooks did not install");
+        if (!RenovationGuard.Install()) CoopLog.Log.Error("coop: renovation guard did not install");
         if (!TenementRentHooks.Install()) CoopLog.Log.Error("the tenement rent guard did not install, a guest can be paid rent on top of the host");
         if (!TimerScale.Install(Config)) CoopLog.Log.Error("the timer scale hooks did not install, timed gameplay runs at real time");
         if (Config.Bind("Debug", "WorldShipSelfCheck", false, "Runs the join ticket pack and SHA-256 self check at start and logs the result.").Value) WorldShip.SelfCheck();
@@ -190,9 +193,12 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(DoorSync.Channel, DoorSync.Handle)) CoopLog.Log.Error("channel " + DoorSync.Channel + " is owned by another mod, door and light sync is off");
         if (!Session.Register(InteractableSync.Channel, InteractableSync.Handle)) CoopLog.Log.Error("channel " + InteractableSync.Channel + " is owned by another mod, interactable sync is off");
         if (!Session.Register(CraftWire.Channel, OnCraft)) CoopLog.Log.Error("channel " + CraftWire.Channel + " is owned by another mod, station crafting is off");
+        if (!TenementState.Register()) CoopLog.Log.Error("coop: tenement state channel unavailable");
+        if (!TenantActions.Register()) CoopLog.Log.Error("coop: tenant action channel unavailable");
         if (!Session.Register(TimerScale.Channel, TimerScale.Handle)) CoopLog.Log.Error("channel " + TimerScale.Channel + " is owned by another mod, timer scaling is off");
         Events.SceneLoaded += scene =>
         {
+            if (GuestSession.InHostWorld) TenementState.Resync();
             PowerSync.OnSceneChanged();
             DoorSync.OnSceneChanged();
             Puppet.RemoveAll();
@@ -262,6 +268,7 @@ public class Plugin : BaseUnityPlugin
             HostTravel.Tick();
             GuestProfile.Tick();
             WorldSync.Tick();
+            TenementState.Tick();
             TickBuild();
             FreeRoam.WatchAuthority();
             PowerSync.Tick();
@@ -391,6 +398,8 @@ public class Plugin : BaseUnityPlugin
             ShopGuest.Reset();
             QuestHost.Reset();
             QuestGuest.Reset();
+            TenantActions.Reset();
+            TenementState.Reset();
             QuestStart.Reset();
             CoopPopup.EndLobby(Session.LeftDeliberately);
             VendHost.Reset();
