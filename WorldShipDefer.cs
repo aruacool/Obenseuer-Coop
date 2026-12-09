@@ -18,6 +18,33 @@ internal static partial class WorldShip
         hostLoadAt = Time.unscaledTime;
     }
 
+    // Why the host's game will not save right now, in words a player can act on (the same checks the framework's
+    // SaveSlots.SaveNow makes). Null when nothing specific was found.
+    public static string SaveRefusal()
+    {
+        try
+        {
+            if (DialogueController.instance != null && DialogueController.instance.DialogueActive) return "the host is in a conversation";
+            if (WaitingController.instance != null && WaitingController.instance.waitingType != WaitingController.Type.None) return "the host is waiting or sleeping";
+            if (Death.instance != null && Death.instance.dead) return "the host is dead";
+            if (Crime.instance != null && Crime.instance.ArrestInProgress) return "the host is being arrested";
+            if (SleepEventController.instance != null && SleepEventController.instance.eventInProgress) return "the host is in a sleep event";
+            if (Changelevel.changeLevelDelayActive || SaveController.Loading) return "the host is changing area";
+            PauseMenu pause = PauseMenu.instance;
+            if (pause != null && Time.timeScale == 0f && !pause.PauseIsActive()) return "the host's game is frozen outside the pause menu";
+            if (pause != null && pause.saveMenuButton != null)
+            {
+                UnityEngine.UI.Button button = pause.saveMenuButton.GetComponent<UnityEngine.UI.Button>();
+                if (button != null && !button.interactable) return "the host's game does not allow saving right now (its Save button is greyed out)";
+            }
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("WorldShip.SaveRefusal", e);
+        }
+        return null;
+    }
+
     public static string PendingSaveReason()
     {
         if (SaveController.Loading) return "the host is still loading a scene";

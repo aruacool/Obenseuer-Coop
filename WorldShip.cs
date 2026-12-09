@@ -149,7 +149,8 @@ internal static partial class WorldShip
                 deferring = PendingSaveReason() != null;
                 if (deferring) return false;
             }
-            return Refuse("the game refused the save");
+            string why = SaveRefusal();
+            return Refuse(why != null ? why + ", try again in a moment" : "the game refused the save");
         }
         guest = guestSteamId;
         saved = false;
