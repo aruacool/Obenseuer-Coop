@@ -36,8 +36,8 @@ internal static partial class DoorSync
             harmony.Patch(AccessTools.Method(typeof(Door), "ToggleInterrupt"), prefix: new HarmonyMethod(typeof(DoorSync), "InterruptPrefix"), postfix: new HarmonyMethod(typeof(DoorSync), "InterruptPostfix"));
             harmony.Patch(AccessTools.Method(typeof(Door), "Lock"), postfix: new HarmonyMethod(typeof(DoorSync), "LockPostfix"));
             harmony.Patch(AccessTools.Method(typeof(Door), "Unlock"), postfix: new HarmonyMethod(typeof(DoorSync), "UnlockPostfix"));
-            harmony.Patch(AccessTools.Method(typeof(LightTurnOffOn), "turnLightOn"), postfix: new HarmonyMethod(typeof(DoorSync), "LightOnPostfix"));
-            harmony.Patch(AccessTools.Method(typeof(LightTurnOffOn), "turnLightOff"), postfix: new HarmonyMethod(typeof(DoorSync), "LightOffPostfix"));
+            harmony.Patch(AccessTools.Method(typeof(LightTurnOffOn), "turnLightOn"), prefix: new HarmonyMethod(typeof(DoorSync), "LightStatePrefix"), postfix: new HarmonyMethod(typeof(DoorSync), "LightOnPostfix"));
+            harmony.Patch(AccessTools.Method(typeof(LightTurnOffOn), "turnLightOff"), prefix: new HarmonyMethod(typeof(DoorSync), "LightStatePrefix"), postfix: new HarmonyMethod(typeof(DoorSync), "LightOffPostfix"));
             Ready = true;
             CoopLog.Log.Info("coop: door and light sync hooks installed");
         }
@@ -108,8 +108,22 @@ internal static partial class DoorSync
 
     public static void LockPostfix(Door __instance) { Send(__instance, "DL|1"); }
     public static void UnlockPostfix(Door __instance) { Send(__instance, "DL|0"); }
-    public static void LightOnPostfix(LightTurnOffOn __instance) { SendLight(__instance, "1"); }
-    public static void LightOffPostfix(LightTurnOffOn __instance) { SendLight(__instance, "0"); }
+    private static readonly LightDamper lightDamper = new LightDamper();
+
+    public static void LightStatePrefix(LightTurnOffOn __instance, out bool __state) { __state = __instance != null && __instance.on; }
+    public static void LightOnPostfix(LightTurnOffOn __instance, bool __state) { SendLight(__instance, "1", __state); }
+    public static void LightOffPostfix(LightTurnOffOn __instance, bool __state) { SendLight(__instance, "0", __state); }
+
+    // A light this game switched on its own after a peer's switch, or one that keeps flipping, stays local.
+    internal static bool LightMuted(string key)
+    {
+        return lightDamper.Muted(key);
+    }
+
+    internal static void NoteRemoteLight(string key)
+    {
+        lightDamper.NoteRemote(key, Time.unscaledTime);
+    }
 
     private static bool Reversed(Door door)
     {
@@ -189,7 +203,7 @@ internal static partial class DoorSync
         }
     }
 
-    private static void SendLight(LightTurnOffOn light, string on)
+    private static void SendLight(LightTurnOffOn light, string on, bool wasOn)
     {
         if (applying > 0 || light == null) return;
         if (!Session.IsInLobby || SaveData.Busy) return;
@@ -205,6 +219,12 @@ internal static partial class DoorSync
         }
         if (string.IsNullOrEmpty(lk)) return;
         if (SceneGraceActive()) return;
+        bool wasMuted = lightDamper.Muted(lk);
+        if (!lightDamper.ShouldSend(lk, Time.unscaledTime, wasOn, on == "1"))
+        {
+            if (!wasMuted && lightDamper.Muted(lk)) CoopLog.Log.Info("coop: light " + lk + " in " + GameRefs.AreaId + " keeps switching by itself, it now stays local on each game");
+            return;
+        }
         if (CoopDebug.On("door")) CoopDebug.Event("door", "send." + lk, "sent LT " + on + " for " + lk + " in " + GameRefs.AreaId);
         Broadcast("LT|" + lk + "|" + on);
     }
@@ -292,7 +312,8 @@ internal static partial class DoorSync
             if (f[1] == "LT")
             {
                 LightTurnOffOn light;
-                if (!lights.TryGetValue(f[2], out light) || light == null) return;
+                if (!lights.TryGetValue(f[2], out light) || light == null || lightDamper.Muted(f[2])) return;
+                lightDamper.NoteRemote(f[2], Time.unscaledTime);
                 if (f[3] == "1" && !light.on) light.turnLightOn();
                 else if (f[3] == "0" && light.on) light.turnLightOff();
                 return;
@@ -363,6 +384,7 @@ internal static partial class DoorSync
         {
             sentCodes.Clear();
             nextFull = 0f;
+            lightDamper.Reset();
         }
         sceneHandle = handle;
         nextForce = now + 1f;

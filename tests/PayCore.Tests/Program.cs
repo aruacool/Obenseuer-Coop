@@ -23,6 +23,7 @@ internal static class Program
         Run("RentJournalTests", RentJournalTests.Run);
         Run("LendWireTests", LendWireTests.Run);
         Run("GroupTalkLiveWireTests", GroupTalkLiveWireTests.Run);
+        Run("LightDamperTests", LightDamperTests.Run);
         Run("Parse_Oc", Parse_Oc);
         Run("Parse_Rm", Parse_Rm);
         Run("Parse_SpacedName", Parse_SpacedName);

@@ -215,7 +215,8 @@ internal static partial class DoorSync
         {
             if (kind != 'L') return false;
             bool on = entry[1] == '1';
-            if (item.Light.on == on) return false;
+            if (item.Light.on == on || LightMuted(item.Key)) return false;
+            NoteRemoteLight(item.Key);
             if (on) item.Light.turnLightOn();
             else item.Light.turnLightOff();
             return true;

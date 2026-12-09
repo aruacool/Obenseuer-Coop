@@ -68,6 +68,24 @@ internal static partial class InteractableSync
         }
     }
 
+    private static bool HasEntries(object value)
+    {
+        if (value == null) return false;
+        System.Collections.ICollection collection = value as System.Collections.ICollection;
+        if (collection != null) return collection.Count > 0;
+        System.Collections.IEnumerable items = value as System.Collections.IEnumerable;
+        if (items == null) return true;
+        foreach (object item in items) if (item != null) return true;
+        return false;
+    }
+
+    private static bool Present(object value)
+    {
+        UnityEngine.Object unity = value as UnityEngine.Object;
+        if (unity != null) return true;
+        return value != null && !(value is UnityEngine.Object);
+    }
+
     private static object Read(FieldInfo field, object target)
     {
         return field == null || target == null ? null : field.GetValue(target);
@@ -111,11 +129,14 @@ internal static partial class InteractableSync
         {
             if (IsOf(relayType, "InteractableRelay", target))
             {
-                if (Read(relayItemsField, target) != null || Read(relayTaskField, target) != null)
+                // The host presses it for the guest, so only a relay that checks or takes items would use the
+                // wrong inventory. Plain ones (a toilet lid, a light switch) are fine.
+                if (relayItemsField == null || relayTaskField == null || HasEntries(Read(relayItemsField, target)) || Present(Read(relayTaskField, target)))
                 {
                     CoopLog.Once("InteractableSync.relay.guest", "coop: an interactable relay that requires items was refused for a guest");
+                    return GuestRefusal;
                 }
-                return GuestRefusal;
+                return null;
             }
             if (IsOf(lanternType, "Lantern", target))
             {

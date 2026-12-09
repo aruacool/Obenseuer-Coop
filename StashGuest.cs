@@ -172,6 +172,7 @@ internal static class StashGuest
         if (m.Rev <= lastRev) return;
         if (Time.unscaledTime < quietUntil || BuildGuest.HoldsPhantom)
         {
+            if (!skipped) CoopLog.Log.Info("coop: stash snapshot " + m.Rev + " from the host waits, " + (BuildGuest.HoldsPhantom ? "a piece is in hand" : "a stash change is still on its way"));
             skipped = true;
             return;
         }
@@ -223,7 +224,7 @@ internal static class StashGuest
         if (changed)
         {
             StashGame.RefreshMenu();
-            CoopLog.Log.Debug("stash", "stash snapshot " + m.Rev + " applied");
+            CoopLog.Log.Info("coop: stash snapshot " + m.Rev + " from the host applied, " + m.Entries.Count + " entries");
         }
     }
 
