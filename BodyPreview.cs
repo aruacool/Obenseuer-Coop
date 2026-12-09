@@ -84,6 +84,10 @@ internal static class BodyPreview
         placeholder = null;
         worn = null;
         shown = null;
+        for (int i = 0; i < materials.Count; i++)
+        {
+            if (materials[i] != null) UnityEngine.Object.Destroy(materials[i]);
+        }
         materials.Clear();
         if (!BodyPicker.IsOpen) failed = false;
     }
