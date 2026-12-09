@@ -29,6 +29,8 @@ internal static class WorldSync
     private static int liveLuaDay;
     private static bool luaSwapped;
     private static float sampleTimeline;
+    private static ClockSample lastSample;
+    private static bool haveSample;
     private static float sampleScale;
     private static bool samplePaused;
     private static float sampleAt;
@@ -135,6 +137,8 @@ internal static class WorldSync
             sampleScale = sample.Scale;
             samplePaused = sample.Paused;
             sampleAt = Time.unscaledTime;
+            lastSample = sample;
+            haveSample = true;
             ApplyDate(sample);
         }
         catch (Exception e)
@@ -313,7 +317,19 @@ internal static class WorldSync
     private static bool Validate()
     {
         if (ownClock == null) return false;
-        if (sessionTime != null && sessionTime == TimeOfDayAzure.instance) return true;
+        TimeOfDayAzure current = TimeOfDayAzure.instance;
+        if (sessionTime != null && sessionTime == current) return true;
+        // This guest loaded another area. Follow the host on the new clock at once, from the host's last time, so
+        // the area's saved time (often morning) does not show until the next sample comes in.
+        if (current != null && current.TimeController != null && !current.updateTimeDisabled && Time.unscaledTime - sampleAt <= StaleAfter)
+        {
+            sessionTime = current;
+            hasShown = false;
+            if (haveSample) ApplyDate(lastSample);
+            CoopLog.Log.Info("guest clock session moved to the new area's clock");
+            return true;
+        }
+        if (Time.unscaledTime - sampleAt <= StaleAfter) return false;
         ownClock = null;
         sessionTime = null;
         hasShown = false;
@@ -342,7 +358,13 @@ internal static class WorldSync
 
     private static void End()
     {
-        if (!Validate()) return;
+        if (!Validate())
+        {
+            ownClock = null;
+            sessionTime = null;
+            hasShown = false;
+            return;
+        }
         TimeAndDay own = ownClock;
         int weather = ownWeather;
         TimeOfDayAzure time = sessionTime;
