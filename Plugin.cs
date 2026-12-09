@@ -259,6 +259,7 @@ public class Plugin : BaseUnityPlugin
             JournalSync.Tick();
             GroupTalkHost.Tick();
             StashHost.Tick();
+            StashLend.Tick();
             StashGuest.Tick();
             StashRemote.Tick();
             GroupTalkClient.Tick();
@@ -390,6 +391,7 @@ public class Plugin : BaseUnityPlugin
             TalkGuest.Reset();
             GroupTalkHost.Reset();
             StashHost.Reset();
+            StashLend.Reset();
             StashGuest.Reset();
             StashRemote.Reset();
             BodyPicker.Reset();
@@ -486,6 +488,11 @@ public class Plugin : BaseUnityPlugin
 
     private static void OnStash(ulong from, string text)
     {
+        if (text != null && text.StartsWith(LendWire.AnswerKind + "|", StringComparison.Ordinal))
+        {
+            if (Session.IsHost && Session.Peers.Contains(from)) StashLend.OnAnswer(from, text);
+            return;
+        }
         StashMsg msg;
         if (!StashWire.TryParse(text, out msg))
         {

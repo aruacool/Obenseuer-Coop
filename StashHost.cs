@@ -42,7 +42,9 @@ internal static class StashHost
                     wantSnap.Add(from);
                     break;
                 case "SPLACE":
-                    string reason = PlaceStored(from, m);
+                    bool later;
+                    string reason = PlaceStored(from, m, out later);
+                    if (later) break;
                     Session.Send(from, StashWire.Channel, StashWire.Ack(m.ReqId, reason == null, reason ?? ""), true);
                     if (reason != null) CoopLog.Log.Info("coop: stash: refused to place " + m.Key + " for " + Session.DisplayName(from) + ": " + reason);
                     break;
@@ -161,15 +163,24 @@ internal static class StashHost
 
     // Places the host's own stored object where the guest chose, the way BuildingSystem.Place does for a stored
     // entry. FurniturePlaceable.SetFurnitureInfo makes the framework raise FurniturePlaced, so base sync shows it.
-    private static string PlaceStored(ulong from, StashMsg m)
+    private static string PlaceStored(ulong from, StashMsg m, out bool later)
     {
+        later = false;
         if (SaveData.Busy) return "the game is saving, try again";
-        string area = GameRefs.AreaId;
-        if (area == null || Session.AreaOf(from) != area) return "the host has to be in this area to place that";
-        FurnitureManager manager = StashGame.Manager(m.Manager);
-        if (manager == null) return "unknown area";
         BuildingSystem.FurnitureInfo info = FindStored(m.Key);
         if (info == null) return "it is no longer in the stash";
+        if (StashLend.IsLent(m.Key)) return "someone is placing that piece right now";
+        string area = GameRefs.AreaId;
+        string theirs = Session.AreaOf(from);
+        if (area == null || theirs != area)
+        {
+            // The host is elsewhere: the player running the guest's area places it.
+            string lendReason = StashLend.Begin(from, m, info, theirs);
+            later = lendReason == null;
+            return lendReason;
+        }
+        FurnitureManager manager = StashGame.Manager(m.Manager);
+        if (manager == null) return "unknown area";
         GameObject go = info.gameObject;
         FurniturePlaceable placeable = go.GetComponent<FurniturePlaceable>();
         if (placeable == null) return "that piece cannot be placed";
@@ -194,7 +205,7 @@ internal static class StashHost
         return null;
     }
 
-    private static BuildingSystem.FurnitureInfo FindStored(string key)
+    public static BuildingSystem.FurnitureInfo FindStored(string key)
     {
         List<BuildingSystem.FurnitureInfo> list = StashGame.System == null ? null : StashGame.System.availableFurnitures;
         if (list == null) return null;

@@ -8,7 +8,7 @@ using UnityEngine;
 internal static class StashGuest
 {
     private const float QuietSeconds = 1.5f;
-    private const float PlaceTimeout = 10f;
+    private const float PlaceTimeout = 25f;
     private const string PlaceholderName = "ObenseuerCoop stash placeholder";
     private static readonly Dictionary<BuildingSystem.FurnitureInfo, string> placeholders = new Dictionary<BuildingSystem.FurnitureInfo, string>();
     private static bool applying;

@@ -32,6 +32,7 @@
     <Compile Include="../../QuestTalkRules.cs" />
     <Compile Include="../../StashWire.cs" />
     <Compile Include="../../StoreWire.cs" />
+    <Compile Include="../../LendWire.cs" />
     <Compile Include="../../BodyChoices.cs" />
     <Compile Include="../../PlantWire.cs" />
     <Compile Include="../../MachineWire.cs" />

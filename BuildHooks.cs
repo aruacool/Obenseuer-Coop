@@ -40,7 +40,7 @@ internal static class BuildHooks
         {
             if (GuestGate.Block(GuestGate.KindBuild)) return false;
             replicated = IsReplicatedArea();
-            if (!replicated) return !HeldStoredPlace(__instance);
+            if (!replicated) return !HeldStoredPlace(__instance, ___currentpos);
             return GuestPlace(__instance, ___currentpos);
         }
         catch (Exception e)
@@ -181,14 +181,24 @@ internal static class BuildHooks
     }
 
     // A guest who holds an area places with the game's own Place, but a piece with contents in the shared stash is
-    // the host's real object (or only a placeholder here), so only the host's game can place it.
-    private static bool HeldStoredPlace(BuildingSystem system)
+    // the host's real object (or only a placeholder here), so it asks the host, which lends it back to place.
+    // The host's own game cannot place a piece that is out on loan. True when the game's Place must not run.
+    private static bool HeldStoredPlace(BuildingSystem system, Vector3 pos)
     {
-        if (!Session.IsGuest || !GuestSession.InHostWorld) return false;
         BuildingSystem.FurnitureInfo info = system.currentFurniture;
         if (info == null || info.gameObject == null) return false;
-        BuildGuest.Notice("Pieces with contents can only be placed while the host is in this area.");
-        BuildGuest.Warn();
+        if (Session.IsHost)
+        {
+            if (!StashLend.IsLent(StashGame.KeyOf(info))) return false;
+            BuildGuest.Notice("Someone is placing that piece right now.");
+            BuildGuest.Warn();
+            return true;
+        }
+        if (!Session.IsGuest || !GuestSession.InHostWorld) return false;
+        if (system.currentPreview == null || !system.currentPreview.gameObject.activeInHierarchy) return false;
+        ObjectPreview preview = system.currentPreview.GetComponentInChildren<ObjectPreview>(true);
+        if (preview == null || !preview.isPlaceable) return false;
+        StashGuest.RequestPlace(info, PieceFor(system, pos, info));
         return true;
     }
 

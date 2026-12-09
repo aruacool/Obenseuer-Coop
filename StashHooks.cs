@@ -38,6 +38,7 @@ internal static class StashHooks
             Native(harmony, AccessTools.Method(system, "Take", new[] { typeof(GameObject).MakeByRefType() }));
             Native(harmony, AccessTools.Method(system, "Move", Type.EmptyTypes));
             NetBlob.Received += StashHost.OnBlob;
+            NetBlob.Received += StashLend.OnBlob;
             installed = true;
             return true;
         }

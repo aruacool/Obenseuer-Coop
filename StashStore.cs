@@ -129,7 +129,7 @@ internal static class StashStore
     }
 
     // Each part goes into the part of the same type at the same position among parts of that type.
-    private static string Load(GameObject go, StorePackage package)
+    public static string Load(GameObject go, StorePackage package)
     {
         SavableScript[] parts = go.GetComponentsInChildren<SavableScript>(true);
         Dictionary<string, int> seen = new Dictionary<string, int>();
