@@ -107,7 +107,8 @@ internal static class TalkHost
             {
                 string npc = closePending;
                 closePending = null;
-                if (DialogueManager.isConversationActive) DialogueManager.StopConversation();
+                // Only that NPC's talk: in the frame between, the host may have opened a different one on purpose.
+                if (DialogueManager.isConversationActive && ConversantIs(npc)) DialogueManager.StopConversation();
                 CoopLog.Log.Debug("talk.close", "closed the host's own talk on " + npc);
             }
             Flush();
@@ -201,6 +202,24 @@ internal static class TalkHost
         catch (Exception e)
         {
             CoopLog.Once("TalkHost.HostEnded", e);
+        }
+    }
+
+    private static bool ConversantIs(string npc)
+    {
+        try
+        {
+            Transform who = DialogueManager.currentConversant;
+            if (who == null) return true;
+            InteractableTalk talk = who.GetComponentInParent<InteractableTalk>();
+            if (talk == null) talk = who.GetComponentInChildren<InteractableTalk>();
+            string key = TalkWire.NpcKey(talk);
+            return key == null || key == npc;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("TalkHost.ConversantIs", e);
+            return true;
         }
     }
 

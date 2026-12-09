@@ -320,6 +320,8 @@ internal static class CraftGuest
     private static void Apply(string key, string json)
     {
         if (key == null || json == null || ContainerGuest.HeldLocally(key)) return;
+        // A state that lands while this game is loading another area belongs to the scene being torn down.
+        if (SaveController.Loading || GuestSession.Current == GuestSession.Phase.Loading) return;
         Storage storage = ContainerHost.ResolveKey(key);
         if (storage == null)
         {

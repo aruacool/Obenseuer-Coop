@@ -60,10 +60,24 @@ internal static class GuestProfile
         else CoopLog.Log.Error("coop: the profile capture cannot see SaveController.SaveDataHeader or tempSavedata_Global, guest profiles are off");
     }
 
+    // A mirror write that failed (the file was briefly open elsewhere, an antivirus scan) is tried again a few times,
+    // so the guest's local copy of the character never stays older than what the host has.
+    private static byte[] mirrorRetry;
+    private static float mirrorRetryAt;
+    private static int mirrorTries;
+    private static string mirrorFolder;
+    private const int MirrorMaxTries = 5;
+
     public static void Tick()
     {
         try
         {
+            if (mirrorRetry != null && Time.unscaledTime >= mirrorRetryAt)
+            {
+                // Never write one world's character into another world's folder.
+                if (mirrorFolder == GuestSession.Folder) Mirror(mirrorRetry);
+                else mirrorRetry = null;
+            }
             if (!GuestSession.Loaded)
             {
                 if (pending != null && Time.unscaledTime - pendingAt > PendingTtl)
@@ -496,6 +510,8 @@ internal static class GuestProfile
 
     private static void Mirror(byte[] bytes)
     {
+        if (bytes != mirrorRetry) mirrorTries = 0;
+        mirrorRetry = null;
         string folder = GuestSession.Folder;
         if (string.IsNullOrEmpty(folder)) return;
         string full;
@@ -511,7 +527,15 @@ internal static class GuestProfile
         }
         catch (Exception e)
         {
-            CoopLog.Once("GuestProfile.Mirror", e);
+            mirrorTries++;
+            if (mirrorTries < MirrorMaxTries)
+            {
+                mirrorRetry = bytes;
+                mirrorFolder = folder;
+                mirrorRetryAt = Time.unscaledTime + 1f;
+                CoopLog.Log.Info("coop: the local profile copy could not be written (" + e.GetType().Name + "), trying again in 1 s");
+            }
+            else CoopLog.Once("GuestProfile.Mirror", e);
             try
             {
                 if (File.Exists(temp)) File.Delete(temp);

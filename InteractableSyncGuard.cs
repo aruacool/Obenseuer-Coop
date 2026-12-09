@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using ObenseuerCore;
@@ -68,6 +69,62 @@ internal static partial class InteractableSync
         }
     }
 
+    // The first call in the relay's chain that is not on RelayAllow's list, as "Type.Method", or null when every call
+    // only changes how the world looks or sounds.
+    private static string RelayBlocker(Interactable target)
+    {
+        FieldInfo start = AccessTools.Field(target.GetType(), "onInteract");
+        if (start == null) return "an unknown relay layout";
+        HashSet<object> seen = new HashSet<object>();
+        int budget = 64;
+        return RelayBlockerOf(start.GetValue(target) as UnityEngine.Object, seen, 0, ref budget);
+    }
+
+    private static string RelayBlockerOf(UnityEngine.Object relay, HashSet<object> seen, int depth, ref int budget)
+    {
+        if (relay == null || seen.Contains(relay)) return null;
+        if (depth > 6) return "a relay chain deeper than 6";
+        seen.Add(relay);
+        FieldInfo outputsField = AccessTools.Field(relay.GetType(), "outputs");
+        if (outputsField == null) return "a relay without outputs (" + relay.GetType().Name + ")";
+        System.Collections.IEnumerable outputs = outputsField.GetValue(relay) as System.Collections.IEnumerable;
+        if (outputs == null) return null;
+        foreach (object output in outputs)
+        {
+            if (output == null) continue;
+            foreach (string name in new string[] { "OnTrigger", "outputCustomEvent" })
+            {
+                FieldInfo eventField = AccessTools.Field(output.GetType(), name);
+                UnityEngine.Events.UnityEventBase evt = eventField == null ? null : eventField.GetValue(output) as UnityEngine.Events.UnityEventBase;
+                if (evt == null) continue;
+                int count = evt.GetPersistentEventCount();
+                for (int i = 0; i < count; i++)
+                {
+                    if (--budget < 0) return "more than 64 calls";
+                    UnityEngine.Object callee = evt.GetPersistentTarget(i);
+                    string method = evt.GetPersistentMethodName(i);
+                    if (callee == null || string.IsNullOrEmpty(method)) continue;
+                    string[] chain = ChainOf(callee.GetType());
+                    if (RelayAllow.Follows(chain, method))
+                    {
+                        string inner = RelayBlockerOf(callee, seen, depth + 1, ref budget);
+                        if (inner != null) return inner;
+                        continue;
+                    }
+                    if (!RelayAllow.SafeCall(chain, method)) return chain[0] + "." + method;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static string[] ChainOf(Type type)
+    {
+        List<string> names = new List<string>();
+        for (Type t = type; t != null && t != typeof(object); t = t.BaseType) names.Add(t.Name);
+        return names.ToArray();
+    }
+
     private static bool HasEntries(object value)
     {
         if (value == null) return false;
@@ -134,6 +191,12 @@ internal static partial class InteractableSync
                 if (relayItemsField == null || relayTaskField == null || HasEntries(Read(relayItemsField, target)) || Present(Read(relayTaskField, target)))
                 {
                     CoopLog.Once("InteractableSync.relay.guest", "coop: an interactable relay that requires items was refused for a guest");
+                    return GuestRefusal;
+                }
+                string blocker = RelayBlocker(target);
+                if (blocker != null)
+                {
+                    CoopLog.Once("InteractableSync.relay.call." + blocker, "coop: a relay was refused for a guest because it calls " + blocker);
                     return GuestRefusal;
                 }
                 return null;

@@ -25,6 +25,7 @@
     <Compile Include="../../PausePolicy.cs" />
     <Compile Include="../../OwnBodyPolicy.cs" />
     <Compile Include="../../TradeSnapshot.cs" />
+    <Compile Include="../../ContainerBlobNames.cs" />
     <Compile Include="../../JournalWire.cs" />
     <Compile Include="../../GroupTalkWire.cs" />
     <Compile Include="../../GroupTalkVote.cs" />
@@ -34,6 +35,7 @@
     <Compile Include="../../StoreWire.cs" />
     <Compile Include="../../LendWire.cs" />
     <Compile Include="../../LightDamper.cs" />
+    <Compile Include="../../RelayAllow.cs" />
     <Compile Include="../../BodyChoices.cs" />
     <Compile Include="../../PlantWire.cs" />
     <Compile Include="../../MachineWire.cs" />

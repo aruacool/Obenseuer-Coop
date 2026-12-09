@@ -46,9 +46,11 @@ internal static class TenementPanelGuest
         }
     }
 
-    public static bool HasItemPrefix(ref bool __result)
+    // Only while the menu itself is open: the same check also decides the crazy-neighbor sleep event and renting,
+    // which must keep asking whether this player really holds the key item.
+    public static bool HasItemPrefix(TenementPanelUI __instance, ref bool __result)
     {
-        if (!GuestSession.InHostWorld) return true;
+        if (!GuestSession.InHostWorld || __instance == null || !__instance.isActiveAndEnabled) return true;
         __result = true;
         return false;
     }

@@ -24,6 +24,7 @@ internal static class Program
         Run("LendWireTests", LendWireTests.Run);
         Run("GroupTalkLiveWireTests", GroupTalkLiveWireTests.Run);
         Run("LightDamperTests", LightDamperTests.Run);
+        Run("RelayAllowTests", RelayAllowTests.Run);
         Run("Parse_Oc", Parse_Oc);
         Run("Parse_Rm", Parse_Rm);
         Run("Parse_SpacedName", Parse_SpacedName);
@@ -440,6 +441,13 @@ internal static class Program
         Check(TradeSnapshot.IsProgressName(name), "a progress blob name was not recognised");
         Check(!TradeSnapshot.IsProgressName("coopc-abc-1f2e"), "a final state blob name was taken for progress");
         Check(!TradeSnapshot.IsProgressName(null), "null was taken for progress");
+        // The framework refuses blob names over 32 characters, so the longest container name (a key tag of 16 hex
+        // and a lock tag of 4) must still fit once it becomes a trade-progress name.
+        string longest = ContainerBlobNames.Of("0123456789abcdef", "1f2e");
+        Check(ContainerBlobNames.Fits(longest), "the longest container blob name does not fit: " + longest);
+        Check(ContainerBlobNames.Fits(TradeSnapshot.ProgressName(longest)), "the trade progress name does not fit: " + TradeSnapshot.ProgressName(longest));
+        Check(!ContainerBlobNames.Fits("cont-state-0123456789abcdef-1f2e-p"), "a 34-character name was taken as fitting");
+        Check(!ContainerBlobNames.Fits("bad name"), "a name with a space was taken as fitting");
     }
 
     private static void JournalWire_NoteRoundTrip()

@@ -28,7 +28,7 @@ internal static class ContainerWire
     public const string ModId = "obenseuer.coop";
     public const string GuidPrefix = "g-";
     public const string PiecePrefix = "f-";
-    public const string BlobPrefix = "cont-state-";
+    public const string BlobPrefix = ContainerBlobNames.Prefix;
     private const int MaxText = 200;
     private const int MaxReason = 120;
     private const int MaxReqId = 999999999;
@@ -129,8 +129,7 @@ internal static class ContainerWire
     public static string BlobNameOf(string key, string lockId)
     {
         if (key == null) return BlobName;
-        string name = BlobPrefix + Tag(key);
-        return string.IsNullOrEmpty(lockId) ? name : name + "-" + LockTag(lockId);
+        return ContainerBlobNames.Of(Tag(key), string.IsNullOrEmpty(lockId) ? null : LockTag(lockId));
     }
 
     public static bool IsBlobForKey(string name, string key)

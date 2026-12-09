@@ -121,7 +121,7 @@ internal static class CoopPlayersPanel
         try
         {
             if (!Session.IsInLobby) return;
-            Styles(Mathf.Clamp(Screen.height / 1080f, MinScale, MaxScale));
+            // Styles read GUI.skin, which Unity only allows inside OnGUI; Draw builds them.
             Refresh(false);
         }
         catch (Exception e)
