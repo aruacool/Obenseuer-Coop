@@ -156,6 +156,9 @@ internal static class GroupTalkClient
                 case "GTASK":
                     Asked(m);
                     break;
+                case "GTJOIN":
+                    Invited(m);
+                    break;
                 case "GTGO":
                     Go(m);
                     break;
@@ -169,6 +172,7 @@ internal static class GroupTalkClient
                     if (Watching(m.Id)) GroupTalkMirror.Pick(m);
                     break;
                 case "GTEND":
+                    if (GroupTalkPrompt.Showing(m.Id)) GroupTalkPrompt.Close();
                     if (live != null && live.Id == m.Id)
                     {
                         if (live.IsStarter) starterGraceUntil = Time.unscaledTime + GroupTalkLive.StartGrace;
@@ -227,6 +231,50 @@ internal static class GroupTalkClient
             ToHost(GroupTalkWire.Ans(id, yes));
             CoopLog.Log.Info("coop: group talk " + id + " answered " + (yes ? "yes" : "no"));
         });
+    }
+
+    private static void Invited(GroupTalkMsg m)
+    {
+        if ((Session.IsGuest && !GuestSession.InHostWorld) || (live != null && live.Id != m.Id) || GroupTalkMirror.Active)
+        {
+            ToHost(GroupTalkWire.Ans(m.Id, false));
+            return;
+        }
+        int id = m.Id;
+        string who = Session.DisplayName(m.Starter);
+        GroupTalkPrompt.Show(id, m.Label + " started a quest talk with " + who + ".\nWatch the talk?", delegate (bool yes)
+        {
+            ToHost(GroupTalkWire.Ans(id, yes));
+            CoopLog.Log.Info("coop: group talk " + id + " invite answered " + (yes ? "yes" : "no"));
+        });
+    }
+
+    // An NPC (or a quest script) opened a quest talk without this player pressing interact, so nobody was asked.
+    // The talk is already running: it is captured from here and the host offers the others to watch it.
+    public static void NpcStarted(InteractableTalk talk, string npc)
+    {
+        try
+        {
+            if (talk == null || npc == null || !Session.IsInLobby || Session.Peers.Count == 0) return;
+            if (live != null || pending != null || GroupTalkMirror.Active) return;
+            if (approvedNpc == npc && Time.unscaledTime < approvedUntil) return;
+            if (GuestSession.InHostWorld && GuestSession.Following) return;
+            string title;
+            if (!QuestTalkScan.IsQuestTalk(talk, out title)) return;
+            Live entry = new Live();
+            entry.Id = ids.Next(1, 999999);
+            entry.Npc = npc;
+            entry.IsStarter = true;
+            entry.Started = true;
+            live = entry;
+            string label = talk.TalkerName;
+            ToHost(GroupTalkWire.NpcLive(entry.Id, npc, string.IsNullOrEmpty(label) || label == "???" ? "someone" : label));
+            CoopLog.Log.Info("coop: group talk " + entry.Id + " started by the NPC on " + title + ", the others are offered to watch");
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GroupTalkClient.NpcStarted", e);
+        }
     }
 
     private static void Go(GroupTalkMsg m)

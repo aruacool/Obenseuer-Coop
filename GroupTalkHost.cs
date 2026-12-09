@@ -11,12 +11,14 @@ internal static class GroupTalkHost
     private static GroupTalkVote vote;
     private static GroupTalkLive live;
     private static readonly List<ulong> watchers = new List<ulong>();
+    private static readonly List<ulong> invited = new List<ulong>();
 
     public static void Reset()
     {
         vote = null;
         live = null;
         watchers.Clear();
+        invited.Clear();
     }
 
     // A guest who started the running (or just ended) group talk may start its quest.
@@ -36,11 +38,20 @@ internal static class GroupTalkHost
                 case "GTREQ":
                     Request(from, m);
                     break;
+                case "GTLIVE":
+                    NpcLive(from, m);
+                    break;
                 case "GTANS":
                     if (vote != null && vote.Id == m.Id)
                     {
                         vote.Answer(from, m.Yes);
                         Resolve();
+                    }
+                    else if (live != null && !live.IsEnded && live.Id == m.Id && invited.Remove(from) && m.Yes && !Gone(from))
+                    {
+                        watchers.Add(from);
+                        To(from, GroupTalkWire.Go(m.Id, live.Starter, live.Npc));
+                        CoopLog.Log.Info("coop: group talk " + m.Id + ": " + Session.DisplayName(from) + " joins to watch");
                     }
                     break;
                 case "GTLINE":
@@ -132,6 +143,30 @@ internal static class GroupTalkHost
         Resolve();
     }
 
+    // An NPC started a quest talk on a player by itself, so nobody was asked first. The talk is running: the others
+    // on that map are offered to watch it from here on, and nobody has to agree for it to go on.
+    private static void NpcLive(ulong from, GroupTalkMsg m)
+    {
+        if (vote != null || (live != null && !live.IsEnded))
+        {
+            To(from, GroupTalkWire.End(m.Id));
+            return;
+        }
+        live = new GroupTalkLive(m.Id, from, m.Npc, Time.unscaledTime);
+        watchers.Clear();
+        invited.Clear();
+        string area = AreaOf(from);
+        string label = string.IsNullOrEmpty(m.Title) ? "someone" : m.Title;
+        List<ulong> members = Members();
+        for (int i = 0; i < members.Count; i++)
+        {
+            if (members[i] == from || area == null || AreaOf(members[i]) != area) continue;
+            invited.Add(members[i]);
+            To(members[i], GroupTalkWire.Invite(m.Id, from, m.Npc, label));
+        }
+        CoopLog.Log.Info("coop: group talk " + m.Id + ": " + label + " started a quest talk with " + Session.DisplayName(from) + ", " + invited.Count + " offered to watch");
+    }
+
     private static void Resolve()
     {
         if (vote == null || vote.State == VoteState.Pending) return;
@@ -160,6 +195,11 @@ internal static class GroupTalkHost
         live.Ended(Time.unscaledTime);
         CoopLog.Log.Info("coop: group talk " + live.Id + " ended: " + why);
         Relay(GroupTalkWire.End(live.Id));
+        for (int i = 0; i < invited.Count; i++)
+        {
+            if (!Gone(invited[i])) To(invited[i], GroupTalkWire.End(live.Id));
+        }
+        invited.Clear();
         if (Gone(live.Starter) || live.Starter == Session.Me) return;
         To(live.Starter, GroupTalkWire.End(live.Id));
     }

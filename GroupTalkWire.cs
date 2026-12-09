@@ -40,6 +40,18 @@ internal static class GroupTalkWire
         return Join("GTREQ", N(id), Clean(npc, MaxNpc), Clean(title, MaxNpc));
     }
 
+    // An NPC started a quest talk on this player by itself (no vote happened): the host offers the others to watch.
+    public static string NpcLive(int id, string npc, string title)
+    {
+        return Join("GTLIVE", N(id), Clean(npc, MaxNpc), Clean(title, MaxNpc));
+    }
+
+    // The host offers a player to watch a talk that is already running.
+    public static string Invite(int id, ulong starter, string npc, string label)
+    {
+        return Join("GTJOIN", N(id), starter.ToString(Inv), Clean(npc, MaxNpc), Clean(label, MaxName));
+    }
+
     public static string Ask(int id, ulong starter, string npc, string label)
     {
         return Join("GTASK", N(id), starter.ToString(Inv), Clean(npc, MaxNpc), Clean(label, MaxName));
@@ -105,11 +117,13 @@ internal static class GroupTalkWire
         switch (m.Kind)
         {
             case "GTREQ":
+            case "GTLIVE":
                 if (f.Length != 4 || f[2].Length == 0) return false;
                 m.Npc = f[2];
                 m.Title = f[3];
                 break;
             case "GTASK":
+            case "GTJOIN":
                 if (f.Length != 5 || f[3].Length == 0) return false;
                 if (!ulong.TryParse(f[2], NumberStyles.None, Inv, out m.Starter)) return false;
                 m.Npc = f[3];
