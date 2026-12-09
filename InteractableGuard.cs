@@ -304,7 +304,7 @@ internal static class InteractableGuard
         Add(table, HandledKind, "CollectibleTaskItem", "ItemHooks refuses it and syncs the pickup");
         Add(table, HandledKind, "FurnitureCollectable", "ItemHooks refuses it and syncs the pickup");
         Add(table, HandledKind, "WastelandGlow", "ItemHooks refuses it and syncs the pickup");
-        Add(table, HandledKind, "SlotMachineGameplay", "SlotHooks owns the slot machine");
+        Add(table, LocalKind, "SlotMachineGameplay", "each player plays their own copy with their own money");
         Add(table, HandledKind, "InteractableDynamiteCone", "DynamiteSync owns the cone");
         Add(table, HandledKind, "Sleep", "BedVote owns the bed use");
         Add(table, HandledKind, "Button", "InteractableSync owns it");

@@ -99,7 +99,9 @@ internal static partial class InteractableSync
     internal static bool LocalOnly(Interactable target)
     {
         CraftingUpgrade upgrade = target as CraftingUpgrade;
-        return upgrade != null && upgrade.Passive;
+        if (upgrade != null && upgrade.Passive) return true;
+        // A slot machine's buttons belong to the copy each player plays alone.
+        return target.GetComponentInParent<SlotMachineGameplay>() != null;
     }
 
     internal static string GuestReason(Interactable target)

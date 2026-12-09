@@ -122,7 +122,9 @@ public class Plugin : BaseUnityPlugin
         Shared.Init();
         SlotHost.Init();
         SlotGuest.Init();
-        if (!SlotHooks.Install()) CoopLog.Log.Error("the slot machine hooks did not install, slot machine sync is off");
+        // Slot machines are played locally by each player (own money, doubling and locks included), so a guest can
+        // gamble while the host is in another area. The host-run spin sync (SlotHooks) is no longer installed.
+        CoopLog.Log.Info("coop: slot machines are played locally by each player");
         SaunaHost.Init();
         SaunaGuest.Init();
         if (!SaunaHooks.Install()) CoopLog.Log.Error("the sauna hooks did not install, sauna sync is off");
