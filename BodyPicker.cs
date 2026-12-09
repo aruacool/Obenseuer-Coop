@@ -7,7 +7,8 @@ using UnityEngine;
 // game's controls are held so the mouse is free and the player does not walk.
 internal static class BodyPicker
 {
-    private const float Width = 520f;
+    private const float Width = 840f;
+    private const float PreviewWidth = 300f;
     private const float Height = 600f;
     private const string SearchName = "CoopBodySearch";
     private static bool open;
@@ -86,7 +87,9 @@ internal static class BodyPicker
             GUI.color = new Color(0.08f, 0.07f, 0.06f, 0.95f);
             GUI.Box(r, GUIContent.none, box);
             GUI.color = old;
-            GUILayout.BeginArea(new Rect(r.x + 18, r.y + 14, r.width - 36, r.height - 28));
+            BodyPreview.Show(selected);
+            DrawPreview(new Rect(r.xMax - PreviewWidth - 18f, r.y + 60f, PreviewWidth, r.height - 80f));
+            GUILayout.BeginArea(new Rect(r.x + 18, r.y + 14, r.width - 54 - PreviewWidth, r.height - 28));
             GUILayout.Label("<size=22><b>How the others see you</b></size>", label);
             GUILayout.Label(first
                 ? "Pick a body for this save. Your friends see you as it; your own view does not change. You can change it later from the pause menu (Change look)."
@@ -126,6 +129,21 @@ internal static class BodyPicker
         {
             CoopLog.Once("BodyPicker.Draw", e);
         }
+    }
+
+    private static void DrawPreview(Rect r)
+    {
+        GUI.Label(new Rect(r.x, r.y - 26f, r.width, 24f), "What the others see", small);
+        Texture picture = BodyPreview.Picture;
+        float side = Mathf.Min(r.width, r.height);
+        Rect pic = new Rect(r.x, r.y, r.width, side);
+        if (picture != null) GUI.DrawTexture(pic, picture, ScaleMode.ScaleAndCrop);
+        else
+        {
+            GUI.Box(pic, GUIContent.none);
+            GUI.Label(new Rect(pic.x + 12f, pic.y + pic.height / 2f - 12f, pic.width - 24f, 48f), BodyPreview.Failed ? "No preview here, the pick still works." : "Dressing the preview...", small);
+        }
+        GUI.Label(new Rect(r.x, pic.yMax + 6f, r.width, 40f), Describe(selected), label);
     }
 
     private static void Cancel()

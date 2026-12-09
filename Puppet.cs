@@ -88,6 +88,7 @@ internal static class Puppet
                 return;
             }
             looks[id] = look;
+            CoopLog.Log.Info("look sync: the look of peer " + Short(id) + " is now " + (look.Npc != null ? "the NPC " + look.Npc : "their own character"));
             Figure puppet;
             if (figures.TryGetValue(id, out puppet)) puppet.ApplyFails = 0;
         }
@@ -177,6 +178,7 @@ internal static class Puppet
                 if (seat != null) Seat(figure, seat, blend, dt);
                 else Walk(pair.Key, figure, blend, dt);
                 if (figure.Ap != null && Ready(figure.Ap)) ApplyLook(pair.Key, figure);
+                else WaitingLook(pair.Key, figure);
                 if (figure.Label != null && camera != null) figure.Label.transform.rotation = camera.transform.rotation;
             }
         }
@@ -276,6 +278,28 @@ internal static class Puppet
         OpenSewerCharacterController controller = OpenSewerCharacterController.instance;
         float crouch = controller != null ? controller.crouchSpeed : 0f;
         return crouch > 0f ? crouch : CrouchSpeed;
+    }
+
+    // A look that cannot be put on the puppet for a while is logged once, with why.
+    private static readonly Dictionary<ulong, float> lookWaitSince = new Dictionary<ulong, float>();
+
+    private static void WaitingLook(ulong id, Figure figure)
+    {
+        if (!looks.ContainsKey(id)) return;
+        float now = Time.unscaledTime;
+        float since;
+        if (!lookWaitSince.TryGetValue(id, out since))
+        {
+            lookWaitSince[id] = now;
+            return;
+        }
+        if (now - since < 10f) return;
+        CoopLog.Once("Puppet.lookWaiting", "the look of peer " + Short(id) + " has waited 10 s: " + (figure.Ap == null ? "the puppet has no Appearance" : BodyModels == null ? "Appearance.bodyModels was not found in this game build" : "the puppet's Appearance.bodyModels is still empty"));
+    }
+
+    public static bool LookReady(Appearance ap)
+    {
+        return Ready(ap);
     }
 
     private static bool Ready(Appearance ap)

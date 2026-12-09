@@ -241,6 +241,7 @@ public class Plugin : BaseUnityPlugin
 
     private void OnGUI()
     {
+        UiShield.BeginFrame();
         CoopUi.Draw();
     }
 
@@ -302,6 +303,8 @@ public class Plugin : BaseUnityPlugin
             LookPin.Tick();
             BodyPick.Tick();
             BodyPicker.Tick();
+            BodyPreview.Tick();
+            UiShield.Tick();
             AppearanceSync.Tick();
             MachineSync.Tick();
             if (mirrorPuppet.Value) Mirror();

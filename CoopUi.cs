@@ -197,6 +197,7 @@ internal static class CoopUi
             }
             if (BodyPicker.IsOpen)
             {
+                UiShield.Full();
                 BodyPicker.Draw();
                 return;
             }
@@ -204,10 +205,15 @@ internal static class CoopUi
             if (FreeRoam.VoteScene != null) DrawVote();
             if (!showPlayers)
             {
-                if (GUI.Button(new Rect(Screen.width - 240, 20, 220, 36), "Co-op players (F9)", button)) showPlayers = true;
-                else if (BodyPick.CanChoose && GUI.Button(new Rect(Screen.width - 240, 62, 220, 36), "Change look", button)) BodyPicker.Show(false);
+                Rect players = new Rect(Screen.width - 240, 20, 220, 36);
+                Rect look = new Rect(Screen.width - 240, 62, 220, 36);
+                UiShield.Block(players);
+                if (BodyPick.CanChoose) UiShield.Block(look);
+                if (GUI.Button(players, "Co-op players (F9)", button)) showPlayers = true;
+                else if (BodyPick.CanChoose && GUI.Button(look, "Change look", button)) BodyPicker.Show(false);
                 return;
             }
+            UiShield.Full();
             CoopPlayersPanel.Draw();
         }
         catch (Exception e)
@@ -227,6 +233,7 @@ internal static class CoopUi
     private static void DrawVote()
     {
         Rect r = new Rect(20, 20, 420, 130);
+        UiShield.Block(r);
         Panel(r);
         GUILayout.BeginArea(new Rect(r.x + 14, r.y + 10, r.width - 28, r.height - 20));
         GUILayout.Label("The host invites you to " + FreeRoam.VoteScene, label);
@@ -241,6 +248,7 @@ internal static class CoopUi
     {
         float w = 460f, h = 230f;
         Rect r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
+        UiShield.Full();
         Panel(r);
         GUILayout.BeginArea(new Rect(r.x + 18, r.y + 16, w - 36, h - 32));
         GUILayout.Label("<size=22><b>You died</b></size>", label);
