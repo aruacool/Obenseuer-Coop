@@ -136,6 +136,7 @@ public class Plugin : BaseUnityPlugin
         VendHooks.Install();
         if (!TenementState.Install()) CoopLog.Log.Error("coop: tenement state hooks did not install");
         if (!TenantActions.Install()) CoopLog.Log.Error("coop: tenant action hooks did not install");
+        if (!TenementPanelGuest.Install()) CoopLog.Log.Error("coop: the tenement menu hooks did not install, guests cannot open it");
         if (!RenovationGuard.Install()) CoopLog.Log.Error("coop: renovation guard did not install");
         if (!RenovationSync.Install()) CoopLog.Log.Error("coop: renovation purchase hooks did not install, guests cannot buy renovations");
         if (!TenementRentHooks.Install()) CoopLog.Log.Error("the tenement rent guard did not install, a guest can be paid rent on top of the host");

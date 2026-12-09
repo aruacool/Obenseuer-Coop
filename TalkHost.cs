@@ -21,6 +21,10 @@ internal static class TalkHost
     private static ulong rateHolder;
     private static float rateAt;
     private static int rateCount;
+    private static string interactNpc;
+    private static float interactAt;
+    private static string closePending;
+    private const float InteractWindow = 3f;
 
     private sealed class Held
     {
@@ -75,10 +79,37 @@ internal static class TalkHost
         locks.Clear();
     }
 
+    // The host pressed interact on this NPC (its own talks start from here; NPCs that walk up do not).
+    public static void NoteInteract(string npc)
+    {
+        interactNpc = npc;
+        interactAt = Time.unscaledTime;
+    }
+
+    // A guest holds this NPC's talk and the host's game opened it by itself (the NPC walked up, a quest script),
+    // not because the host pressed interact: the talk stays the guest's and the host's copy is closed.
+    public static bool GuestKeeps(string npc)
+    {
+        if (!Active || npc == null) return false;
+        Held held;
+        if (!locks.TryGetValue(npc, out held) || held.HostOwned) return false;
+        if (interactNpc == npc && Time.unscaledTime - interactAt < InteractWindow) return false;
+        if (closePending != npc) CoopLog.Log.Info("coop: " + npc + " started a talk with the host by itself while " + Session.DisplayName(held.Holder) + " is talking to them, the host's copy is closed");
+        closePending = npc;
+        return true;
+    }
+
     public static void Tick()
     {
         try
         {
+            if (closePending != null)
+            {
+                string npc = closePending;
+                closePending = null;
+                if (DialogueManager.isConversationActive) DialogueManager.StopConversation();
+                CoopLog.Log.Debug("talk.close", "closed the host's own talk on " + npc);
+            }
             Flush();
             if (locks.Count == 0) return;
             float now = Time.unscaledTime;

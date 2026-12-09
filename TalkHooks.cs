@@ -82,6 +82,7 @@ internal static class TalkHooks
             string npc = TalkWire.NpcKey(__instance);
             if (npc == null) return;
             Remember(__instance, npc);
+            if (!GuestSession.InHostWorld && Session.IsHost && TalkHost.GuestKeeps(npc)) return;
             GroupTalkClient.NpcStarted(__instance, npc);
             GroupTalkClient.Started(npc);
             if (GuestSession.InHostWorld) TalkGuest.Started(npc);

@@ -192,6 +192,7 @@ internal static class GuestGateHooks
 
     public static bool DialoguePrefix(InteractableTalk __instance)
     {
+        if (Session.IsHost) TalkHost.NoteInteract(TalkWire.NpcKey(__instance));
         if (!GroupTalkClient.Gate(__instance)) return false;
         if (!GuestSession.InHostWorld) return Pass(GuestGate.KindDialogue, false);
         try
