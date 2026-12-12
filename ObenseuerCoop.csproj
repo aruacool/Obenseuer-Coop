@@ -6,7 +6,6 @@
     <OutputType>Library</OutputType>
     <OutputPath>bin\$(LoaderOut)</OutputPath>
     <CoreDll Condition="'$(CoreDll)' == ''">$(GameDir)/BepInEx/plugins/ObenseuerCore/ObenseuerCore$(FrameworkFileSuffix).dll</CoreDll>
-    <WebUiDll Condition="'$(WebUiDll)' == ''">$(GameDir)/BepInEx/plugins/ObenseuerCore.WebUi/ObenseuerCore.WebUi$(FrameworkFileSuffix).dll</WebUiDll>
     <NoStdLib>true</NoStdLib>
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
     <GenerateDependencyFile>false</GenerateDependencyFile>
@@ -103,10 +102,6 @@
       <HintPath>$(CoreDll)</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="ObenseuerCore.WebUi">
-      <HintPath>$(WebUiDll)</HintPath>
-      <Private>false</Private>
-    </Reference>
     <Reference Include="UnityEngine.ImageConversionModule">
       <HintPath>$(ManagedDir)/UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
@@ -141,13 +136,9 @@
     </Reference>
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="web\**" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
 
   <Target Name="CheckFrameworkFiles" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(CoreDll)')" Text="The framework DLL for the $(Loader) flavour was not found at '$(CoreDll)'. Install the framework for that loader in the game folder, or set -p:CoreDll=.... See README." />
-    <Error Condition="!Exists('$(WebUiDll)')" Text="The framework WebUi DLL for the $(Loader) flavour was not found at '$(WebUiDll)'. Install the WebUi module for that loader in the game folder, or set -p:WebUiDll=.... See README." />
   </Target>
 
 </Project>

@@ -49,8 +49,14 @@ internal static class GroupTalkHost
                     }
                     else if (live != null && !live.IsEnded && live.Id == m.Id && invited.Remove(from) && m.Yes && !Gone(from))
                     {
+                        if (AreaOf(from) == null || AreaOf(from) != AreaOf(live.Starter))
+                        {
+                            To(from, GroupTalkWire.End(m.Id));
+                            return;
+                        }
                         watchers.Add(from);
                         To(from, GroupTalkWire.Go(m.Id, live.Starter, live.Npc));
+                        foreach (string part in live.Replay()) To(from, part);
                         CoopLog.Log.Info("coop: group talk " + m.Id + ": " + Session.DisplayName(from) + " joins to watch");
                     }
                     break;
@@ -58,10 +64,12 @@ internal static class GroupTalkHost
                 case "GTMENU":
                 case "GTPICK":
                     if (!FromStarter(from, m)) return;
-                    live.Touch(Time.unscaledTime);
-                    Relay(m.Kind == "GTLINE" ? GroupTalkWire.Line(m.Id, m.Seq, m.Speaker, m.Npc, m.Text)
+                    string payload = m.Kind == "GTLINE" ? GroupTalkWire.Line(m.Id, m.Seq, m.Speaker, m.Npc, m.Text)
                         : m.Kind == "GTMENU" ? GroupTalkWire.Menu(m.Id, m.Seq, m.Answers, m.Enabled)
-                        : GroupTalkWire.Pick(m.Id, m.Seq, m.Index));
+                        : GroupTalkWire.Pick(m.Id, m.Seq, m.Index);
+                    if (!live.Record(m.Kind, m.Seq, payload)) return;
+                    live.Touch(Time.unscaledTime);
+                    Relay(payload);
                     break;
                 case "GTEND":
                     if (!FromStarter(from, m)) return;

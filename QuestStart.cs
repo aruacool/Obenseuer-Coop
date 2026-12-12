@@ -49,7 +49,7 @@ internal static class QuestStart
             if (shownAt.TryGetValue(id, out at) && now < at) return;
             shownAt[id] = now + RepeatAfter;
             Prune(now);
-            CoopPopup.Show(id, "Quest", "Only " + Trim(Session.DisplayName(Session.HostId)) + " can start quests. Ask them to start " + Trim(name) + ".");
+            CoopPopup.Show(id, "Quest", "Start " + Trim(name) + " in a group conversation or ask " + Trim(Session.DisplayName(Session.HostId)) + " to start it.");
             QuestGuest.ReportStart(id, name);
             CoopLog.Log.Info("coop: refused a guest quest start on " + id + " (" + name + ")");
         }

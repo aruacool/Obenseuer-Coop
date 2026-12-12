@@ -117,6 +117,8 @@ internal static partial class CraftHost
         {
             job.Storage = storage;
             job.Progress = progress;
+            job.Data = null;
+            job.Text = null;
             for (int i = 0; i < peers.Count; i++)
             {
                 if (!job.Peers.Contains(peers[i])) job.Peers.Add(peers[i]);
@@ -136,7 +138,7 @@ internal static partial class CraftHost
     {
         if (pending.Count == 0 || BlobBudget.Blocked) return;
         int share = ResendShare;
-        List<ulong> live = Session.Peers;
+        List<ulong> live = Session.PeersInArea(resendScene);
         while (share > 0 && pending.Count > 0)
         {
             CraftJob job = pending[0];

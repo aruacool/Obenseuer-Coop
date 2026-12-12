@@ -162,9 +162,9 @@ internal static partial class CraftHost
     {
         try
         {
-            FlushDirty();
+            if (FreeRoam.IAmAuthority) FlushDirty();
             ResendTick();
-            if (held.Count == 0) return;
+            if (!FreeRoam.IAmAuthority || held.Count == 0) return;
             float now = Time.unscaledTime;
             stale.Clear();
             foreach (KeyValuePair<string, Held> pair in held)
@@ -192,7 +192,7 @@ internal static partial class CraftHost
     {
         try
         {
-            if (m == null || !Session.IsInLobby || !Session.IsHost) return;
+            if (m == null || !FreeRoam.IAmAuthority) return;
             if (m.Kind != "REQCRAFT") return;
             if (!Shared.Admit(from, CraftWire.Channel, m.ReqId, Kind)) return;
             Request(from, m);
@@ -236,7 +236,8 @@ internal static partial class CraftHost
             Deny(from, m.ReqId, "not a crafting station");
             return;
         }
-        if (held.ContainsKey(key))
+        ulong holder;
+        if (ContainerHost.HeldBy(key, out holder) || held.ContainsKey(key))
         {
             Deny(from, m.ReqId, "busy");
             return;
@@ -317,7 +318,7 @@ internal static partial class CraftHost
     {
         try
         {
-            if (station == null || !Session.IsInLobby || !Session.IsHost) return;
+            if (station == null || !FreeRoam.IAmAuthority) return;
             string key = ContainerWire.KeyOf(station.InputOutputStorage);
             Held entry = null;
             if (key != null) held.TryGetValue(key, out entry);

@@ -76,7 +76,7 @@ internal static class CraftHooks
 
     public static bool CraftPrefix(manufacturing __instance)
     {
-        if (!CraftHost.InHostRun && Session.IsHost && __instance != null && ContainerHost.GuestHolds(__instance.InputOutputStorage)) return false;
+        if (!CraftHost.InHostRun && FreeRoam.IAmAuthority && __instance != null && ContainerHost.GuestHolds(__instance.InputOutputStorage)) return false;
         if (!GuestSession.InHostWorld || FreeRoam.IAmAuthority) return true;
         if (CraftHost.InHostRun) return true;
         if (autoCraft > 0) return false;
@@ -116,7 +116,7 @@ internal static class CraftHooks
 
     public static bool InteractPrefix(CraftingBase __instance)
     {
-        if (__instance == null || !Session.IsInLobby || !Session.IsHost) return true;
+        if (__instance == null || !FreeRoam.IAmAuthority) return true;
         string key = ContainerWire.KeyOf(__instance.InputOutputStorage);
         ulong holder;
         if (key == null || !ContainerHost.HeldBy(key, out holder)) return true;
@@ -127,7 +127,7 @@ internal static class CraftHooks
 
     public static bool StationSlotPrefix(SlotController __instance)
     {
-        if (Session.IsHost || !GuestSession.InHostWorld || __instance == null) return true;
+        if (FreeRoam.IAmAuthority || !GuestSession.InHostWorld || __instance == null) return true;
         Storage pending = ContainerGuest.Pending();
         if (pending == null || !Owns(pending, __instance)) return true;
         GuestGate.Notice(GuestGate.KindCraftStation, "Waiting for the host");
@@ -191,11 +191,7 @@ internal static class CraftHooks
             if (modId != CraftWire.ModId || !CraftWire.IsBlobName(name)) return;
             string json = ContainerWire.Text(data);
             if (json == null) return;
-            if (Session.IsHost)
-            {
-                CoopLog.Once("CraftHooks.OnBlob", "coop: a station state blob arrived on the host, which is the side that sends them");
-                return;
-            }
+            if (FreeRoam.IAmAuthority) return;
             CraftGuest.State(peer, name, json);
         }
         catch (Exception e)

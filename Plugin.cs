@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.20";
+    public const string LobbyVersion = "0.12.2-dtail.21-preview1";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -75,6 +75,7 @@ public class Plugin : BaseUnityPlugin
         if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
         if (!JournalSync.Install()) CoopLog.Log.Error("the note and recipe hooks did not install, notes and recipes stay with the player who got them");
         if (!StashHooks.Install()) CoopLog.Log.Error("the stash hooks did not install, a guest's furniture stash is not shared with the host");
+        CoopLog.Log.Info("coop: " + QuestTalkScan.SelfCheck());
         if (!GroupTalkHooks.Install()) CoopLog.Log.Error("the group talk hooks did not install, quest talks are not mirrored to the other players");
         if (!TradeHooks.Install()) CoopLog.Log.Error("the trade counter hooks did not install, trade counters are not shared and a guest's counter stays their own");
         if (!NoPauseHooks.Install()) CoopLog.Log.Error("the pause hooks did not install, the ESC menu still stops time in co-op");
@@ -251,7 +252,6 @@ public class Plugin : BaseUnityPlugin
     private void Update()
     {
         MainMenuButton.Tick();
-        WatchOverlay();
         TickPopup();
         try
         {
@@ -326,18 +326,6 @@ public class Plugin : BaseUnityPlugin
         return key != null && key.Down();
     }
 
-    private static void WatchOverlay()
-    {
-        try
-        {
-            LobbyPage.WatchOverlay();
-        }
-        catch (Exception e)
-        {
-            CoopLog.Once("Plugin.overlay", e);
-        }
-    }
-
     private static void TickPopup()
     {
         try
@@ -359,11 +347,9 @@ public class Plugin : BaseUnityPlugin
         }
         if (Session.RefuseHosting())
         {
-            LobbyPage.PushNow();
             return;
         }
         Session.Host();
-        LobbyPage.PushNow();
     }
 
     private static void LeaveKey()
@@ -374,7 +360,6 @@ public class Plugin : BaseUnityPlugin
             return;
         }
         Session.Leave();
-        LobbyPage.PushNow();
     }
 
     private void TickBuild()
@@ -553,8 +538,8 @@ public class Plugin : BaseUnityPlugin
             CoopLog.Once("Plugin.craft", "dropped an invalid craft message from " + from);
             return;
         }
-        if (Session.IsHost) CraftHost.Handle(from, msg);
-        else if (from == Session.HostId) CraftGuest.Handle(from, msg);
+        if (FreeRoam.IAmAuthority) CraftHost.Handle(from, msg);
+        else CraftGuest.Handle(from, msg);
     }
 
     private void TickItems()

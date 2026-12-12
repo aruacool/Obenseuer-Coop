@@ -16,6 +16,7 @@ internal static class CraftGuest
     private static readonly List<string> order = new List<string>();
     private static readonly Dictionary<string, string> known = new Dictionary<string, string>();
     private static FieldInfo selectedField;
+    private static ulong pendingOwner;
     private static int pendingReq;
     private static string pendingKey;
     private static int pendingRecipe;
@@ -133,12 +134,14 @@ internal static class CraftGuest
         {
             int reqId = Shared.NextReqId();
             float effect = EffectOf(skill, skillType);
-            if (!Session.Send(GuestSession.HostId, CraftWire.Channel, CraftWire.ReqCraft(reqId, GameRefs.AreaId, key, recipeId, skill, skillType, effect), true))
+            ulong owner = FreeRoam.Authority;
+            if (!FromOwner(owner) || !Session.Send(owner, CraftWire.Channel, CraftWire.ReqCraft(reqId, GameRefs.AreaId, key, recipeId, skill, skillType, effect), true))
             {
                 ClearPending();
                 Notice("The host could not be reached");
                 return;
             }
+            pendingOwner = owner;
             pendingReq = reqId;
             pendingKey = key;
             pendingRecipe = recipeId;
@@ -170,13 +173,20 @@ internal static class CraftGuest
         return PlayerStats.instance.GetSkillWithEffects(type);
     }
 
+    private static bool FromOwner(ulong peer)
+    {
+        string scene = GameRefs.AreaId;
+        return GuestSession.InHostWorld && peer != 0 && peer != Session.Me &&
+            peer == FreeRoam.Authority && scene != null && Session.AreaOf(peer) == scene;
+    }
+
     public static void Handle(ulong from, CraftMsg m)
     {
         try
         {
-            if (m == null || Session.IsHost || !GuestSession.InHostWorld || from != GuestSession.HostId) return;
-            if (m.Kind == "CRAFTACK") OnAck(m);
-            else if (m.Kind == "STATION") OnStation(m);
+            if (m == null || !FromOwner(from)) return;
+            if (m.Kind == "CRAFTACK" && pendingOwner == from) OnAck(m);
+            else if (m.Kind == "STATION" && m.Scene == GameRefs.AreaId) OnStation(m);
             else if (m.Kind == "CRAFTSKILL") OnSkill(m);
         }
         catch (Exception e)
@@ -198,7 +208,7 @@ internal static class CraftGuest
     {
         try
         {
-            if (Session.IsHost || !GuestSession.InHostWorld || from != GuestSession.HostId || json == null) return;
+            if (!FromOwner(from) || json == null) return;
             string key;
             if (known.TryGetValue(name, out key))
             {
@@ -242,7 +252,13 @@ internal static class CraftGuest
             {
                 retried = true;
                 pendingAt = now;
-                Session.Send(GuestSession.HostId, CraftWire.Channel, CraftWire.ReqCraft(pendingReq, GameRefs.AreaId, pendingKey, pendingRecipe, pendingSkill, pendingSkillType, pendingEffect), true);
+                if (!FromOwner(pendingOwner))
+                {
+                    ClearPending();
+                    Notice("Station owner changed. Check the station before crafting again.");
+                    return;
+                }
+                Session.Send(pendingOwner, CraftWire.Channel, CraftWire.ReqCraft(pendingReq, GameRefs.AreaId, pendingKey, pendingRecipe, pendingSkill, pendingSkillType, pendingEffect), true);
                 return;
             }
             if (now - pendingStart < TimeoutSeconds) return;
@@ -381,6 +397,7 @@ internal static class CraftGuest
 
     private static void ClearPending()
     {
+        pendingOwner = 0;
         pendingReq = 0;
         pendingKey = null;
         pendingRecipe = 0;

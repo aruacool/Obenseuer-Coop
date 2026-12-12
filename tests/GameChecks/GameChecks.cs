@@ -1,0 +1,119 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using System.Runtime.Serialization;
+using System.Collections.Generic;
+
+// Exercise the compiled mod with the installed game's actual managed field and enum types.
+class GameChecks
+{
+    const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    static Assembly mod, game;
+    static int failed;
+    static void Check(bool ok, string label)
+    {
+        if (!ok) failed++;
+        Console.WriteLine((ok ? "PASS " : "FAIL ") + label);
+    }
+    static object Call(string type, string method, params object[] args)
+    {
+        return mod.GetType(type).GetMethod(method, All).Invoke(null, args);
+    }
+    static object Blank(Type type)
+    {
+        return FormatterServices.GetUninitializedObject(type);
+    }
+    static void Set(object o, string name, object value)
+    {
+        o.GetType().GetField(name, All).SetValue(o, value);
+    }
+    static void Dialogue()
+    {
+        Type talk = game.GetType("InteractableTalk");
+        object npc = Blank(talk);
+        object trigger = Blank(talk.GetField("conversationTrigger", All).FieldType);
+        Set(trigger, "conversation", "Market/Start");
+        Set(npc, "conversationTrigger", trigger);
+        Func<string,string> title = script => (string)Call("QuestTalkScan","TitleOf",npc,script);
+        Check(title("") == "Market/Start", "normal interaction reads the installed game's trigger");
+        Check(title("Market/Return") == "Market/Return", "scripted title overrides the NPC default");
+    }
+    static void Quest()
+    {
+        Type controller = game.GetType("TaskController");
+        Type guest = mod.GetType("QuestGuest");
+        guest.GetField("syncSent",All).SetValue(null,true);
+        Call("QuestGuest","OnState","QSTATE|R99|W|1|rent||1|0|0");
+        Check(!(bool)guest.GetField("syncSent",All).GetValue(null) &&
+              (int)guest.GetField("lastAppliedRev",All).GetValue(null) == 0,
+              "an early quest snapshot stays retryable before the task controller exists");
+        object ctl = Blank(controller);
+        controller.GetField("instance", All).SetValue(null, ctl);
+        Set(ctl, "activeObjectives", new List<string>());
+        Set(ctl, "completedObjectives", new List<string> {"rent_key"});
+        object msg = Blank(mod.GetType("QuestMsg"));
+        Set(msg,"ReqId",7); Set(msg,"TaskId","rent"); Set(msg,"ObjectiveId","key"); Set(msg,"Sub","OBJDONE");
+        Check((string)Call("QuestHost","Apply",2UL,msg) == "QACK|7|1|", "completed hand-in is acknowledged again after rejoin");
+        Set(msg,"ObjectiveId","other");
+        Check(((string)Call("QuestHost","Apply",2UL,msg)).StartsWith("QACK|7|0|"), "unopened objective stays refused");
+    }
+    static void Craft()
+    {
+        Type guest = mod.GetType("CraftGuest");
+        var known = (IDictionary)guest.GetField("known",All).GetValue(null);
+        var buffered = (IDictionary)guest.GetField("buffered",All).GetValue(null);
+        object msg = Blank(mod.GetType("CraftMsg"));
+        Set(msg,"Kind","STATION"); Set(msg,"Key","oven"); Set(msg,"Scene","Market");
+        Call("CraftGuest","Handle",2UL,msg);
+        Check(known.Count == 1, "station accepted from area owner while lobby host is away");
+        Call("CraftGuest","Reset");
+        Call("CraftGuest","Handle",1UL,msg);
+        Check(known.Count == 0, "old host cannot replace area owner's station");
+        Call("CraftGuest","Reset");
+        Set(msg,"Scene","Apartment");
+        Call("CraftGuest","Handle",2UL,msg);
+        Check(known.Count == 0, "other area's station ignored");
+        Call("CraftGuest","State",2UL,"craft-state-123","{}");
+        Check(buffered.Count == 1, "area owner's blob can arrive before its station header");
+        Call("CraftGuest","State",1UL,"craft-state-456","{}");
+        Check(!buffered.Contains("craft-state-456"), "former owner's blob ignored");
+    }
+    static void Layout()
+    {
+        foreach (var size in new[] {new[]{320,320},new[]{400,320},new[]{320,640},new[]{640,360},new[]{800,600},new[]{1280,720},
+            new[]{1920,1080},new[]{3440,1440},new[]{3840,1080},new[]{1024,768},new[]{480,320}})
+        {
+            int w = size[0], h = size[1];
+            for (int count = 1; count <= 5; count++)
+            {
+                var boxes = (float[,])Call("LobbyLayout","Fit",(float)w,(float)h,count);
+                bool ok = boxes.GetLength(0) == 8 + count;
+                for (int i = 0; i < boxes.GetLength(0); i++)
+                {
+                    float x=boxes[i,0], y=boxes[i,1], width=boxes[i,2], height=boxes[i,3];
+                    ok &= width > 0 && height > 0 && x >= 0 && y >= 0 && x+width <= w+.01f && y+height <= h+.01f;
+                    if (i == 0) continue;
+                    ok &= x >= boxes[0,0] && y >= boxes[0,1] && x+width <= boxes[0,0]+boxes[0,2]+.01f &&
+                          y+height <= boxes[0,1]+boxes[0,3]+.01f;
+                    if (i >= 8) ok &= width >= 130 && height >= 25;
+                    for (int j=1; j<i; j++)
+                        ok &= x+width <= boxes[j,0]+.01f || y+height <= boxes[j,1]+.01f ||
+                              boxes[j,0]+boxes[j,2] <= x+.01f || boxes[j,1]+boxes[j,3] <= y+.01f;
+                }
+                Check(ok,"lobby fits without overlap " + w + "x" + h + ", " + count + " buttons");
+            }
+        }
+    }
+    static int Main(string[] args)
+    {
+        mod = Assembly.LoadFrom(args[0]);
+        game = Assembly.Load("Assembly-CSharp");
+        Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout })
+        {
+            try { test(); }
+            catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }
+        }
+        return failed == 0 ? 0 : 1;
+    }
+}

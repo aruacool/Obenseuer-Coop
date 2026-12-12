@@ -113,6 +113,32 @@ internal sealed class GroupTalkLive
         lastHeard = now;
     }
 
+    // Retain only the visible turn. Replaying a menu or pick never runs its game scripts.
+    private int sequence;
+    private string line, menu, pick;
+
+    public bool Record(string kind, int seq, string payload)
+    {
+        if (IsEnded || seq <= sequence) return false;
+        switch (kind)
+        {
+            case "GTLINE": line = payload; menu = pick = null; break;
+            case "GTMENU": menu = payload; pick = null; break;
+            case "GTPICK": pick = payload; break;
+            default: return false;
+        }
+        sequence = seq;
+        return true;
+    }
+
+    public IEnumerable<string> Replay()
+    {
+        if (IsEnded) yield break;
+        if (line != null) yield return line;
+        if (menu != null) yield return menu;
+        if (menu != null && pick != null) yield return pick;
+    }
+
     public bool Stale(float now, float silence)
     {
         return now - lastHeard > silence;

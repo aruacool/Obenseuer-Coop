@@ -10,10 +10,6 @@ using UnityEngine.UI;
 internal static partial class MainMenuButton
 {
     private const float RetryInterval = 1f;
-    private const float PanelWidth = 420f;
-    private const float PanelHeight = 700f;
-    private const float FirstButtonY = -70f;
-    private const float ButtonStep = 60f;
     private const float StatusRefreshInterval = 0.5f;
     private const float PressGuard = 0.3f;
     private const int MemberRows = 4;
@@ -31,7 +27,6 @@ internal static partial class MainMenuButton
     private const string LoadWorldFailed = "The main menu is not open, so the load game menu cannot open.";
     private const string OverlayOff = "The Steam overlay is off. Friends can still join from your name in their Steam friends list.";
     private const string InviteFailed = "The Steam invite dialog did not open.";
-    private const string KeepWindowedNotice = "The co-op page needs Borderless or Windowed screen mode (Options, Display).";
     private static readonly string[] GridFields = { "newGame", "loadGame", "options", "unknown", "credits", "quit" };
     private static readonly Dictionary<string, FieldInfo> GridInfos = GridFieldInfos();
     private static readonly List<Transform> hidden = new List<Transform>();
@@ -55,7 +50,12 @@ internal static partial class MainMenuButton
     private static string lastLabel = "";
     private static float lastPressAt = -1000f;
     private static int closedFrame = -1;
-    private static bool pageUp;
+    private static TMP_Text title;
+    private static readonly RawImage[] portraits = new RawImage[MemberRows];
+    private static readonly TMP_Text[] locations = new TMP_Text[MemberRows];
+    private static RectTransform lobbyRoot;
+    private static Rect lastBounds;
+    private static int lastCount;
 
     public static void Init()
     {
@@ -92,21 +92,16 @@ internal static partial class MainMenuButton
             {
                 attached = null;
                 Restore();
-                LobbyAvatars.Clear();
                 return;
             }
             if (menu == attached && panel != null)
             {
-                if (pageUp)
+                if (panel.activeSelf)
                 {
-                    PageTick();
+                    FitPanel();
+                    if (CloseRequested()) Press("Back", BackPressed);
+                    KeepPanelSelected();
                 }
-                else
-                {
-                    LobbyPage.OverlayTick();
-                    if (panel.activeSelf && CloseRequested()) Press("Back", BackPressed);
-                }
-                if (panel.activeSelf) KeepPanelSelected();
                 if (!Showing() && controlsHeld && !releasePending) Release();
                 UpdateStatus();
                 return;
@@ -225,28 +220,30 @@ internal static partial class MainMenuButton
     {
         if (template == null) return;
         Canvas canvas = template.GetComponentInParent<Canvas>();
-        Transform root = canvas != null ? canvas.transform : template.transform.root;
+        if (canvas == null) return;
+        lobbyRoot = (RectTransform)canvas.rootCanvas.transform;
         panel = new GameObject("Mod:Multiplayer panel", typeof(RectTransform), typeof(Image));
-        panel.transform.SetParent(root, false);
-        RectTransform rect = (RectTransform)panel.transform;
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
-        rect.anchoredPosition = Vector2.zero;
-        panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.85f);
-        JoinBlocker(root);
-        CloneLabel(template, new Vector2(0f, 200f), 40f).text = "MULTIPLAYER";
-        status = CloneLabel(template, new Vector2(0f, 155f), 30f);
+        panel.transform.SetParent(lobbyRoot, false);
+        panel.GetComponent<Image>().color = new Color(.075f, .085f, .08f, .98f);
+        JoinBlocker(lobbyRoot);
+        title = CloneLabel(template, "MULTIPLAYER", 36f);
+        title.color = new Color(1f, .79f, .42f);
+        status = CloneLabel(template, "", 24f);
+        message = CloneLabel(template, "", 20f);
+        message.textWrappingMode = TextWrappingModes.Normal;
         for (int i = 0; i < rows.Length; i++)
         {
-            rows[i] = CloneLabel(template, new Vector2(0f, 118f - 30f * i), 26f);
+            GameObject avatar = new GameObject("Member portrait", typeof(RectTransform), typeof(RawImage));
+            avatar.transform.SetParent(panel.transform, false);
+            portraits[i] = avatar.GetComponent<RawImage>();
+            portraits[i].raycastTarget = false;
+            rows[i] = CloneLabel(template, "", 22f);
+            locations[i] = CloneLabel(template, "", 17f);
+            locations[i].alignment = TextAlignmentOptions.Right;
+            locations[i].color = new Color(.76f, .82f, .75f);
         }
-        message = CloneLabel(template, new Vector2(0f, -10f), 50f);
         for (int i = 0; i < buttons.Length; i++)
-        {
-            buttons[i] = AddPanelButton(template, "Lobby " + (i + 1), FirstButtonY - ButtonStep * i, () => { });
-        }
+            buttons[i] = CloneButton(template, panel.transform, "Mod:Lobby " + i, "", () => { });
         panel.SetActive(false);
         shownLayout = -1;
     }
@@ -268,35 +265,62 @@ internal static partial class MainMenuButton
         blocker.SetActive(false);
     }
 
-    private static UnityEngine.UI.Button AddPanelButton(UnityEngine.UI.Button template, string label, float y, Action onClick)
-    {
-        UnityEngine.UI.Button button = CloneButton(template, panel.transform, "Mod:" + label, label, onClick);
-        if (button == null) return null;
-        RectTransform rect = (RectTransform)button.transform;
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(0f, y);
-        return button;
-    }
-
-    private static TMP_Text CloneLabel(UnityEngine.UI.Button template, Vector2 position, float height)
+    private static TMP_Text CloneLabel(UnityEngine.UI.Button template, string label, float maxSize)
     {
         TMP_Text source = template.GetComponentInChildren<TMP_Text>(true);
-        if (source == null) return null;
         GameObject copy = (GameObject)UnityEngine.Object.Instantiate(source.gameObject, panel.transform, false);
         StripLocalization(copy);
-        copy.name = "Mod:label";
-        RectTransform rect = (RectTransform)copy.transform;
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(PanelWidth - 40f, height);
-        rect.anchoredPosition = position;
         TMP_Text text = copy.GetComponent<TMP_Text>();
+        text.richText = false;
+        text.text = label;
+        text.alignment = TextAlignmentOptions.Left;
+        text.raycastTarget = false;
+        text.margin = Vector4.zero;
         text.enableAutoSizing = true;
-        text.fontSizeMax = text.fontSize;
+        text.fontSizeMin = 10f;
+        text.fontSizeMax = maxSize;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.overflowMode = TextOverflowModes.Ellipsis;
+        text.color = Color.white;
+        copy.SetActive(true);
         return text;
+    }
+
+    private static void Place(Component item, float x, float y, float width, float height)
+    {
+        RectTransform rect = (RectTransform)item.transform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(.5f, .5f);
+        rect.localScale = Vector3.one;
+        rect.sizeDelta = new Vector2(width, height);
+        rect.anchoredPosition = new Vector2(x + width / 2f, -y - height / 2f);
+    }
+
+    private static void FitPanel()
+    {
+        Rect bounds = lobbyRoot.rect;
+        int count = 0;
+        while (count < buttons.Length && buttons[count].gameObject.activeSelf) count++;
+        if (bounds.width <= 0 || bounds.height <= 0 || (bounds == lastBounds && count == lastCount)) return;
+        lastBounds = bounds;
+        lastCount = count;
+        float[,] b = LobbyLayout.Fit(bounds.width, bounds.height, count);
+        Place(panel.transform, b[0,0], b[0,1], b[0,2], b[0,3]);
+        for (int i = 1; i < b.GetLength(0); i++)
+        {
+            float x = b[i,0]-b[0,0], y = b[i,1]-b[0,1], w = b[i,2], h = b[i,3];
+            if (i == LobbyLayout.Title) Place(title,x,y,w,h);
+            else if (i == LobbyLayout.Status) Place(status,x,y,w,h);
+            else if (i == LobbyLayout.Hint) Place(message,x,y,w,h);
+            else if (i >= LobbyLayout.FirstButton) Place(buttons[i-LobbyLayout.FirstButton],x,y,w,h);
+            else
+            {
+                int row = i - LobbyLayout.FirstMember;
+                Place(portraits[row],x,y,h,h);
+                Place(rows[row],x+h+6f,y,w*.72f-h-8f,h);
+                Place(locations[row],x+w*.72f,y,w*.28f,h);
+            }
+        }
     }
 
     private static void OpenPanel()
@@ -322,63 +346,24 @@ internal static partial class MainMenuButton
         notice = "";
         releasePending = false;
         Hold();
-        if (OpenPage()) return;
         ShowPanel();
-    }
-
-    private static bool OpenPage()
-    {
-        if (Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen)
-        {
-            notice = KeepWindowedNotice;
-            CoopLog.Log.Info("lobby page not opened: WebView2 is not drawn over exclusive fullscreen, showing the panel");
-            return false;
-        }
-        try
-        {
-            pageUp = LobbyPage.Open();
-        }
-        catch (Exception e)
-        {
-            CoopLog.Once("MainMenuButton.page", e);
-        }
-        if (pageUp && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-        return pageUp;
     }
 
     private static void ShowPanel()
     {
-        if (blocker != null) blocker.SetActive(true);
+        lastCount = -1;
+        blocker.transform.SetAsLastSibling();
+        panel.transform.SetAsLastSibling();
+        blocker.SetActive(true);
         panel.SetActive(true);
         shownLayout = -1;
         RefreshPanel();
         Select(FirstUsable());
     }
 
-    private static void PageTick()
-    {
-        if (!LobbyPage.Failed() && Screen.fullScreenMode != FullScreenMode.ExclusiveFullScreen)
-        {
-            LobbyPage.Tick();
-            return;
-        }
-        if (LobbyPage.Failed())
-        {
-            CoopLog.Log.Info("lobby page closed unexpectedly, showing the panel");
-        }
-        else
-        {
-            notice = KeepWindowedNotice;
-            CoopLog.Log.Info("lobby page closed: WebView2 is not drawn over exclusive fullscreen, showing the panel");
-        }
-        pageUp = false;
-        LobbyPage.Close();
-        ShowPanel();
-    }
-
     private static bool Showing()
     {
-        return panel.activeSelf || pageUp;
+        return panel.activeSelf;
     }
 
     private static void Hold()
@@ -423,11 +408,6 @@ internal static partial class MainMenuButton
         closePending = false;
         pendingCall = 0;
         newWorldArmed = false;
-        if (pageUp)
-        {
-            pageUp = false;
-            LobbyPage.Close();
-        }
         if (!releasePending) Release();
     }
 
@@ -483,10 +463,22 @@ internal static partial class MainMenuButton
         }
         if (joinSlot >= 0) buttons[joinSlot].interactable = Session.JoinBlock().Length == 0 && !Session.JoinPending;
         SetText(status, Session.StatusText);
+        FitPanel();
         List<ulong> members = Lobby.Members;
+        CoopAvatars.Sync(members);
         for (int i = 0; i < rows.Length; i++)
         {
-            SetText(rows[i], i < members.Count ? Session.MemberRow(members[i]) : "");
+            bool filled = i < members.Count;
+            ulong id = filled ? members[i] : 0;
+            portraits[i].enabled = filled;
+            portraits[i].texture = filled ? CoopAvatars.Get(id) : null;
+            portraits[i].color = filled && portraits[i].texture == null ? CoopAvatars.Tint(id) : Color.white;
+            SetText(rows[i], filled ? Session.DisplayName(id) : "");
+            bool me = filled && id == Steam.LocalId;
+            bool host = filled && id == Lobby.Owner;
+            string role = host ? (me ? "Host (you)" : "Host") : me ? "You" :
+                (Session.AreaOf(id) == null ? "In menu" : "In world");
+            SetText(locations[i], filled ? role : "");
         }
         SetText(message, Session.JoinPending ? Session.JoinPendingText : Message());
     }
@@ -495,7 +487,6 @@ internal static partial class MainMenuButton
     {
         if (Session.HostReload) return Session.HostReloadText;
         if (notice.Length > 0) return notice;
-        if (LobbyPage.Notice.Length > 0) return LobbyPage.Notice;
         if (Lobby.Error.Length > 0) return Lobby.Error;
         if (Session.Notice.Length > 0) return Session.Notice;
         string block = Session.JoinBlock();

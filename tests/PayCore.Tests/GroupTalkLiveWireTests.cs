@@ -5,6 +5,17 @@ internal static class GroupTalkLiveWireTests
     public static void Run()
     {
         GroupTalkMsg m;
+        GroupTalkLive live = new GroupTalkLive(12, 5, "market", 0);
+        live.Record("GTLINE", 1, "Welcome");
+        live.Record("GTMENU", 2, "Yes or no");
+        Assert(string.Join("/", live.Replay()) == "Welcome/Yes or no", "a late watcher missed the current question");
+        live.Record("GTPICK", 3, "Yes");
+        Assert(string.Join("/", live.Replay()) == "Welcome/Yes or no/Yes", "a watcher missed the selected response");
+        live.Record("GTLINE", 4, "Thanks");
+        Assert(!live.Record("GTMENU", 2, "Old menu"), "an old response menu replaced the current line");
+        Assert(string.Join("/", live.Replay()) == "Thanks", "a new line must clear the previous choices");
+        live.Ended(2);
+        Assert(string.Join("/", live.Replay()) == "", "a closed talk replayed dialogue");
         Assert(GroupTalkWire.TryParse(GroupTalkWire.NpcLive(12, "Tenement/Tatyana", "Tatyana"), out m), "an NPC-started talk did not parse");
         Assert(m.Kind == "GTLIVE" && m.Id == 12 && m.Npc == "Tenement/Tatyana" && m.Title == "Tatyana", "the NPC-started talk changed");
         Assert(GroupTalkWire.TryParse(GroupTalkWire.Invite(12, 76561198043679121UL, "Tenement/Tatyana", "Tatyana"), out m), "a join invite did not parse");

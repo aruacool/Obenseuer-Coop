@@ -42,6 +42,7 @@ internal static class QuestTalkScan
     public static string SelfCheck()
     {
         if (TriggerField == null) return "InteractableTalk.conversationTrigger was not found";
+        if (!typeof(ConversationTrigger).IsAssignableFrom(TriggerField.FieldType)) return "unexpected conversation trigger type: " + TriggerField.FieldType;
         if (RelaysField == null) return "InteractableTalk.dialogueRelays was not found";
         if (EditTaskTask == null || EditTaskObjective == null || EditTaskStatus == null || EditTaskCreate == null) return "an EditTask field was not found";
         return "quest talk scan ok";
@@ -52,13 +53,13 @@ internal static class QuestTalkScan
         cache.Clear();
     }
 
-    public static bool IsQuestTalk(InteractableTalk talk, out string title)
+    public static bool IsQuestTalk(InteractableTalk talk, out string title, string dialogue = null)
     {
         title = "";
         if (talk == null) return false;
         try
         {
-            title = TitleOf(talk);
+            title = TitleOf(talk, dialogue);
             if (string.IsNullOrEmpty(title)) return false;
             string key = talk.GetInstanceID() + "|" + title;
             float now = Time.unscaledTime;
@@ -82,10 +83,11 @@ internal static class QuestTalkScan
         }
     }
 
-    private static string TitleOf(InteractableTalk talk)
+    private static string TitleOf(InteractableTalk talk, string dialogue)
     {
+        if (!string.IsNullOrEmpty(dialogue)) return dialogue;
         if (TriggerField == null) return null;
-        DialogueSystemTrigger trigger = TriggerField.GetValue(talk) as DialogueSystemTrigger;
+        ConversationTrigger trigger = TriggerField.GetValue(talk) as ConversationTrigger;
         if (trigger == null) return null;
         return trigger.conversation;
     }

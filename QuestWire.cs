@@ -127,7 +127,7 @@ internal static class QuestWire
         try
         {
             if (payload == null || Encoding.UTF8.GetByteCount(payload) > MaxPacket) return false;
-            string[] f = payload.Split('|');
+            string[] f = payload.Split(new[] { '|' });
             QuestMsg m = new QuestMsg();
             m.Kind = f[0];
             if (!Fields(f, m)) return false;
@@ -177,7 +177,7 @@ internal static class QuestWire
         try
         {
             if (payload == null || payload.Length > MaxBlob) return false;
-            string[] f = payload.Split('|');
+            string[] f = payload.Split(new[] { '|' });
             if (f.Length < 2 || f[0] != BlobHead) return false;
             int at = 1;
             if (f.Length >= 4 && Mark(f[1], 'R', out rev))

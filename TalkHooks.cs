@@ -24,7 +24,7 @@ internal static class TalkHooks
 
     private static readonly Target[] Targets = new Target[]
     {
-        Entry(typeof(InteractableTalk), "OnDialogueStart", new[] { typeof(string), typeof(bool) }, null, "StartPostfix"),
+        Entry(typeof(InteractableTalk), "OnDialogueStart", new[] { typeof(string), typeof(bool) }, "StartPrefix", "StartPostfix"),
         Entry(typeof(InteractableTalk), "OnDialogueEnded", Type.EmptyTypes, null, "EndPostfix"),
 
         Entry(typeof(Crime), "PayFine", Type.EmptyTypes, "FinePrefix", null),
@@ -75,16 +75,32 @@ internal static class TalkHooks
         return "talk hooks ok on " + Targets.Length + " targets";
     }
 
-    public static void StartPostfix(InteractableTalk __instance)
+    // OnDialogueStart can display the first subtitle synchronously.
+    public static void StartPrefix(InteractableTalk __instance, string __0, out string __state)
     {
+        __state = null;
         try
         {
             string npc = TalkWire.NpcKey(__instance);
             if (npc == null) return;
             Remember(__instance, npc);
             if (!GuestSession.InHostWorld && Session.IsHost && TalkHost.GuestKeeps(npc)) return;
-            GroupTalkClient.NpcStarted(__instance, npc);
+            __state = npc;
+            GroupTalkClient.NpcStarted(__instance, npc, __0);
             GroupTalkClient.Started(npc);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("TalkHooks.StartPrefix", e);
+        }
+    }
+
+    public static void StartPostfix(string __state)
+    {
+        string npc = __state;
+        if (npc == null) return;
+        try
+        {
             if (GuestSession.InHostWorld) TalkGuest.Started(npc);
             else TalkHost.HostStarted(npc);
         }

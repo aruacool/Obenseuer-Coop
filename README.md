@@ -13,7 +13,7 @@ The host's world is the real one. Guests play inside a copy of it, and everythin
 - Floor items, coins and containers, with a lock so only one player uses a container at a time
 - Doors, locks, switches and other interactables
 - Crafting stations, liquids and station power
-- Shops, vending machines, dialogue and quests (only the host can start a quest)
+- Shops, vending machines, dialogue and quests (group conversations allow a guest to start a quest)
 - Free roam: players can split up and travel to different areas
 - Elevators, trains, the sauna, slot machines and timed processes
 - Death and respawn, plus a separate prison for each player
@@ -23,7 +23,7 @@ The host's world is the real one. Guests play inside a copy of it, and everythin
 
 - Obenseuer on Steam
 - BepInEx 6 (Unity.Mono, x64) or BepInEx 5.4.23 or newer (Mono, x64)
-- [Obenseuer Modding Framework](https://github.com/NomadsReach/Obenseuer-Modding-Framework) 0.9.0 or newer, including its WebUi module. Without WebUi you get a simpler lobby panel.
+- [Obenseuer Modding Framework](https://github.com/NomadsReach/Obenseuer-Modding-Framework) 0.9.0 or newer. The multiplayer lobby and quest notifications use the game UI. WebUi is optional for other mods.
 
 Everyone in a lobby needs the same version of this mod. A lobby refuses a player on a different version. Mixing BepInEx 5 and BepInEx 6 players is fine.
 
@@ -31,7 +31,7 @@ Everyone in a lobby needs the same version of this mod. A lobby refuses a player
 
 1. Install BepInEx and the Obenseuer Modding Framework.
 2. Make a folder `BepInEx\plugins\ObenseuerCoop\` in the game folder.
-3. Copy the DLL for your loader into it, along with the `web` folder:
+3. Copy the DLL for your loader into it.
    - BepInEx 6: `ObenseuerCoop.dll`
    - BepInEx 5: `ObenseuerCoop.BepInEx5.dll`
 

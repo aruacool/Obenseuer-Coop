@@ -487,6 +487,8 @@ internal static partial class FreeRoam
             BuildGuest.Reset();
             ContainerGuest.CloseRunning();
             ContainerGuest.Reset();
+            CraftGuest.Reset();
+            CraftHost.Reset();
             LiquidSync.AuthorityChanged();
         }
         if (here != watchScene || now != 0UL) watchAuthority = now;

@@ -67,6 +67,9 @@ internal static class GroupTalkClient
     {
         pending = null;
         GroupTalkPrompt.Close();
+        if (live != null && live.IsStarter) EndAsStarter("the map changed");
+        starterGraceUntil = 0f;
+        approvedNpc = null;
         if (live != null && !live.IsStarter)
         {
             GroupTalkMirror.Close("the map changed");
@@ -251,7 +254,7 @@ internal static class GroupTalkClient
 
     // An NPC (or a quest script) opened a quest talk without this player pressing interact, so nobody was asked.
     // The talk is already running: it is captured from here and the host offers the others to watch it.
-    public static void NpcStarted(InteractableTalk talk, string npc)
+    public static void NpcStarted(InteractableTalk talk, string npc, string dialogue)
     {
         try
         {
@@ -260,7 +263,7 @@ internal static class GroupTalkClient
             if (approvedNpc == npc && Time.unscaledTime < approvedUntil) return;
             if (GuestSession.InHostWorld && GuestSession.Following) return;
             string title;
-            if (!QuestTalkScan.IsQuestTalk(talk, out title)) return;
+            if (!QuestTalkScan.IsQuestTalk(talk, out title, dialogue)) return;
             Live entry = new Live();
             entry.Id = ids.Next(1, 999999);
             entry.Npc = npc;

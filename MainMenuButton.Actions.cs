@@ -76,8 +76,22 @@ internal static partial class MainMenuButton
         foreach (TMP_Text text in button.GetComponentsInChildren<TMP_Text>(true))
         {
             text.text = label;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 10f;
+            text.fontSizeMax = 24f;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            if (text.transform != button.transform)
+            {
+                RectTransform rect = text.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = new Vector2(8f, 1f);
+                rect.offsetMax = new Vector2(-8f, -1f);
+            }
         }
         button.onClick = new UnityEngine.UI.Button.ButtonClickedEvent();
+        button.navigation = new Navigation { mode = Navigation.Mode.Vertical };
         button.onClick.AddListener(() => Press(label, action));
         button.interactable = DisabledReason(label).Length == 0;
         button.gameObject.SetActive(true);
@@ -89,40 +103,16 @@ internal static partial class MainMenuButton
         return "";
     }
 
-    internal static void PagePress(string label)
-    {
-        List<string> labels = new List<string>();
-        List<Func<bool>> actions = new List<Func<bool>>();
-        Layout(Lobby.Status, Session.HostInWorld, labels, actions);
-        int at = labels.IndexOf(label);
-        if (at < 0)
-        {
-            CoopLog.Log.Info("Lobby button '" + label + "' ignored: not in the current layout");
-        }
-        else if (DisabledReason(label).Length > 0)
-        {
-            CoopLog.Log.Info("Lobby button '" + label + "' ignored: " + DisabledReason(label));
-        }
-        else
-        {
-            Press(label, actions[at]);
-            return;
-        }
-        LobbyPage.PushNow();
-    }
-
     private static void Press(string label, Func<bool> action)
     {
         if (label == lastLabel && Time.unscaledTime - lastPressAt < PressGuard)
         {
             CoopLog.Log.Info("Lobby button '" + label + "' ignored: pressed again within 300 ms");
-            LobbyPage.PushNow();
             return;
         }
         lastLabel = label;
         lastPressAt = Time.unscaledTime;
         notice = "";
-        LobbyPage.ClearNotice();
         bool ok = false;
         try
         {
@@ -134,12 +124,10 @@ internal static partial class MainMenuButton
         }
         CoopLog.Log.Info("Lobby button '" + label + "' result " + ok + ", status " + Lobby.Status + ", error '" + Lobby.Error + "'");
         if (panel != null && panel.activeSelf) RefreshPanel();
-        LobbyPage.PushNow();
     }
 
     private static bool InvitePressed()
     {
-        LobbyPage.HoldOverlay();
         bool ok = false;
         try
         {
@@ -151,7 +139,6 @@ internal static partial class MainMenuButton
         }
         if (!ok)
         {
-            LobbyPage.ReleaseOverlay();
             notice = Lobby.Error.Length > 0 ? Lobby.Error : InviteFailed;
             return false;
         }
@@ -161,7 +148,7 @@ internal static partial class MainMenuButton
 
     internal static void LobbyLoadStarted()
     {
-        if (pageUp || (panel != null && panel.activeSelf)) closePending = true;
+        if (panel != null && panel.activeSelf) closePending = true;
     }
 
     private static bool BackPressed()

@@ -54,6 +54,7 @@ internal static class QuestHost
     {
         try
         {
+            QuestTalkScan.Reset();
             QuestStartHost.Observe();
             Touch();
         }
@@ -214,6 +215,9 @@ internal static class QuestHost
             if (!group && !m.TaskHasToBeActive && m.TaskStatus == (int)CurrentTaskStatus.Active && (held == null || held.status != CurrentTaskStatus.Active)) return QuestWire.Ack(m.ReqId, false, OnlyHost);
             ObjectiveStatusInfo heldObjective = HeldObjective(held, m.ObjectiveId);
             if (m.ObjectiveStatus == (int)ObjectiveStatus.Active && heldObjective != null && heldObjective.status == ObjectiveStatus.Active) return QuestWire.Ack(m.ReqId, true, "");
+            if (m.ObjectiveStatus == (int)ObjectiveStatus.Finished && heldObjective != null &&
+                heldObjective.status == ObjectiveStatus.Finished && held.status == (CurrentTaskStatus)m.TaskStatus)
+                return QuestWire.Ack(m.ReqId, true, "");
             bool ok;
             try
             {
@@ -234,12 +238,15 @@ internal static class QuestHost
             TaskStatusInfo held = FindStatus(ctl, m.TaskId);
             if (held == null) return QuestWire.Ack(m.ReqId, false, "the host does not hold that task");
             if (m.TaskStatus == (int)CurrentTaskStatus.Active && held.status != CurrentTaskStatus.Active && !GroupTalkHost.LetsStart(from)) return QuestWire.Ack(m.ReqId, false, OnlyHost);
+            if (held.status == CurrentTaskStatus.Finished && m.TaskStatus == (int)CurrentTaskStatus.Finished) return QuestWire.Ack(m.ReqId, true, "");
             ctl.EditTaskStatus(task, (CurrentTaskStatus)m.TaskStatus);
             CoopLog.Log.Info("coop: applied quest status " + m.TaskId + " to " + m.TaskStatus + " from " + from);
             return QuestWire.Ack(m.ReqId, true, "");
         }
         if (m.Sub == "OBJDONE")
         {
+            // A reconnect can replay a completed hand-in under a new request id.
+            if (ctl.ObjectiveCompleted(m.TaskId, m.ObjectiveId)) return QuestWire.Ack(m.ReqId, true, "");
             if (!ctl.ObjectiveActive(m.TaskId, m.ObjectiveId)) return QuestWire.Ack(m.ReqId, false, "that objective is not open");
             ctl.SetObjectiveFinished(m.TaskId, m.ObjectiveId);
             CoopLog.Log.Info("coop: applied objective done " + m.TaskId + "/" + m.ObjectiveId + " from " + from);

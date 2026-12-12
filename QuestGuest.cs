@@ -146,7 +146,7 @@ internal static partial class QuestGuest
     private static void HostStart(QuestMsg m)
     {
         string name = string.IsNullOrEmpty(m.Title) ? m.TaskId : m.Title;
-        CoopPopup.Show(m.TaskId, "Quest", Session.DisplayName(Session.HostId) + " is starting the quest: " + name);
+        CoopPopup.Show(m.TaskId, "Quest", "Quest started: " + name);
         CoopLog.Log.Info("coop: the host started the quest " + m.TaskId + " (" + name + ")");
     }
 
@@ -187,8 +187,12 @@ internal static partial class QuestGuest
                 return;
             }
             if (!AcceptState(rev, world)) return;
-            Apply(tasks);
-            MarkApplied(rev);
+            if (Apply(tasks, rev))
+            {
+                MarkApplied(rev);
+                QuestTalkScan.Reset();
+            }
+            else if (TaskController.instance == null) syncSent = false;
         }
         catch (Exception e)
         {
@@ -219,7 +223,7 @@ internal static partial class QuestGuest
 
     private static void Sync()
     {
-        if (syncSent) return;
+        if (syncSent || TaskController.instance == null) return;
         int reqId = Next();
         if (Send(reqId, QuestWire.ReqSync(reqId), null, null, "SYNC", -1)) syncSent = true;
     }
@@ -304,15 +308,15 @@ internal static partial class QuestGuest
 
     private static readonly HashSet<string> unknownTasks = new HashSet<string>();
 
-    private static void Apply(List<QuestTaskState> tasks)
+    private static bool Apply(List<QuestTaskState> tasks, int rev)
     {
         TaskController ctl = TaskController.instance;
-        if (ctl == null) return;
+        if (ctl == null) return false;
         if (tasks == null || tasks.Count == 0)
         {
             CoopLog.Log.Info("quest.state: refused an empty host quest state, the guest task list is kept");
             if (CoopDebug.On("quest")) CoopDebug.Event("quest", "state ignored", "the host quest state was empty, the guest task list is kept");
-            return;
+            return false;
         }
         bool suppress = quiet;
         quiet = false;
@@ -357,7 +361,8 @@ internal static partial class QuestGuest
         Lists(ctl, next);
         if (TaskPanel.instance != null) TaskPanel.instance.UpdateCurrentTaskInfo();
         CoopLog.Log.Info("quest.state: applied the host quest state, " + next.Count + " of " + tasks.Count + " task(s), dropped " + dropped);
-        if (CoopDebug.On("quest")) CoopDebug.Event("quest", "state applied", "applied the host quest state rev " + lastAppliedRev + ", " + next.Count + " of " + tasks.Count + " task(s), dropped " + dropped);
+        if (CoopDebug.On("quest")) CoopDebug.Event("quest", "state applied", "applied the host quest state rev " + rev + ", " + next.Count + " of " + tasks.Count + " task(s), dropped " + dropped);
+        return true;
     }
 
     private static List<ObjectiveStatusInfo> ApplyObjectives(TaskStatusInfo status, QuestTaskState entry, List<ObjectiveStatusInfo> created, ref int dropped)
