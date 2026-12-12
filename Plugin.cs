@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.21-preview13";
+    public const string LobbyVersion = "0.12.2-dtail.21-preview14";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -91,6 +91,7 @@ public class Plugin : BaseUnityPlugin
         CoopMap.Install();
         if (!PrisonLocal.Install()) CoopLog.Log.Error("the prison hooks did not install, per player prison cells are off");
         DoorSync.Install();
+        WorldBreak.Install();
         DynamiteSync.Install();
         PowerSync.Init();
         try { LiquidSync.Install(new HarmonyLib.Harmony(PluginGuid + ".liquid")); } catch (Exception e) { CoopLog.Once("LiquidSync.Install", e); }
@@ -209,6 +210,7 @@ public class Plugin : BaseUnityPlugin
             if (GuestSession.InHostWorld) TenementState.Resync();
             PowerSync.OnSceneChanged();
             DoorSync.OnSceneChanged();
+            WorldBreak.Reset();
             Puppet.RemoveAll();
             LookPin.OnSceneLoaded();
             BuildGuest.OnSceneLoaded();
@@ -294,6 +296,7 @@ public class Plugin : BaseUnityPlugin
             VendGuest.Tick();
             FreeRoam.Tick();
             Solo.Tick();
+            SharedPause.Tick();
             CoopUi.Tick();
             CoopChat.Tick();
             PaySync.Tick();
@@ -419,11 +422,13 @@ public class Plugin : BaseUnityPlugin
             VendGuest.Reset();
             FreeRoam.Reset();
             Solo.Reset();
+            SharedPause.Reset();
             PrisonLocal.Reset();
             CoopUi.Reset();
             CoopChat.Reset();
             CoopMap.Reset();
             DoorSync.Reset();
+            WorldBreak.Reset();
             PowerSync.Reset();
             NpcSync.Reset();
             LiquidSync.Reset();
@@ -463,6 +468,7 @@ public class Plugin : BaseUnityPlugin
     private static void OnWorld(ulong from, string text)
     {
         Session.HandleWorld(from, text);
+        if (text != null && text.StartsWith("PAUSE", System.StringComparison.Ordinal) && SharedPause.Handle(from, text)) return;
         WorldSync.Handle(from, text);
     }
 

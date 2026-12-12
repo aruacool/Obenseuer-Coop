@@ -26,6 +26,25 @@ internal static class RestRuleTests
         Assert(!RestRule.PassOutOver(100f, 100f + RestRule.PassOutSeconds - 1f), "a passed-out player stays down for the full time");
         Assert(RestRule.PassOutOver(100f, 100f + RestRule.PassOutSeconds), "a passed-out player comes to after the full time");
         Assert(!RestRule.PassOutOver(-1f, 1000f), "no pass-out, no wake");
+
+        bool on; string name;
+        Assert(PauseWire.ParseRequest(PauseWire.Request(true), out on) && on, "pause request round trip");
+        Assert(PauseWire.ParseRequest(PauseWire.Request(false), out on) && !on, "resume request round trip");
+        Assert(!PauseWire.ParseRequest("PAUSEREQ|2", out on) && !PauseWire.ParseRequest("PAUSEREQ|11", out on), "bad requests are refused");
+        Assert(PauseWire.ParseState(PauseWire.Announce(true, "LordBoi"), out on, out name) && on && name == "LordBoi", "pause state round trip");
+        Assert(PauseWire.ParseState(PauseWire.Announce(false, "a|b"), out on, out name) && !on && name == "a_b", "names cannot break the message");
+        Assert(!PauseWire.ParseState("PAUSE|1", out on, out name) && !PauseWire.ParseState("PAUSE|1|x|y", out on, out name), "bad states are refused");
+        Assert(PauseWire.Clean("") == "someone" && PauseWire.Clean(new string('x', 60)).Length == PauseWire.MaxName, "names are bounded");
+        Assert(!PauseWire.Stale(10f, 10f + PauseWire.StaleSeconds) && PauseWire.Stale(10f, 10.1f + PauseWire.StaleSeconds), "a silent host lets the pause go");
+
+        int dmg, typ; float[] dir, pt;
+        string brk = WorldBreakWire.Break("Open Sewer Tenement", "ab-12", 40, 2, new[] { 1f, 0f, -0.5f }, new[] { 10.25f, 2f, -3f });
+        Assert(WorldBreakWire.ParseBreak(brk.Split('|'), out dmg, out typ, out dir, out pt) && dmg == 40 && typ == 2 && dir[2] == -0.5f && pt[0] == 10.25f, "a break round trips");
+        Assert(!WorldBreakWire.ParseBreak("a|BR|g|1|0|1|2|3|4|5".Split('|'), out dmg, out typ, out dir, out pt), "a short break is refused");
+        Assert(!WorldBreakWire.ParseBreak("a|BR|g|-1|0|1|2|3|4|5|6".Split('|'), out dmg, out typ, out dir, out pt), "a negative break is refused");
+        Assert(!WorldBreakWire.ParseBreak("a|BR|g|1|0|NaN|2|3|4|5|6".Split('|'), out dmg, out typ, out dir, out pt), "a NaN break is refused");
+        Assert(WorldBreakWire.ParseTaken(WorldBreakWire.Taken("Area", "fire-axe-1").Split('|')), "a take round trips");
+        Assert(!WorldBreakWire.GuidOk("") && !WorldBreakWire.GuidOk(new string('g', 81)) && !WorldBreakWire.GuidOk("a|b"), "bad ids are refused");
     }
 
     private static void Assert(bool ok, string message)

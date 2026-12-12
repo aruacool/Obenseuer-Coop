@@ -41,12 +41,16 @@ internal static class ItemHooks
 
     public static bool PickupPrefix(CollectibleItem __instance)
     {
-        return ItemGuest.PickupPrefix(__instance);
+        bool go = ItemGuest.PickupPrefix(__instance);
+        if (go) WorldBreak.Picked(__instance);
+        return go;
     }
 
     public static bool ItemInteractPrefix(CollectibleItem __instance)
     {
-        return ItemGuest.ItemInteractPrefix(__instance);
+        bool go = ItemGuest.ItemInteractPrefix(__instance);
+        if (go) WorldBreak.Picked(__instance);
+        return go;
     }
 
     public static bool InvokeActionsPrefix()

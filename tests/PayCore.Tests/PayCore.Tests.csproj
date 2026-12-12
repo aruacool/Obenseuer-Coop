@@ -41,6 +41,8 @@
     <Compile Include="../../MachineWire.cs" />
     <Compile Include="../../LeaveConfirm.cs" />
     <Compile Include="../../RestRule.cs" />
+    <Compile Include="../../PauseWire.cs" />
+    <Compile Include="../../WorldBreakWire.cs" />
     <Compile Include="../../ShopKey.cs" />
     <Compile Include="../../FallGuardRule.cs" />
     <Compile Include="../../ClockStep.cs" />

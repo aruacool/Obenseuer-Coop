@@ -17,6 +17,7 @@ internal static class CoopUi
     private static bool showPlayers;
     private static CoopMenu actions;
     private static UnityEngine.UI.Button look;
+    private static UnityEngine.UI.Button pause;
 
     private static void HideActions()
     {
@@ -43,11 +44,13 @@ internal static class CoopUi
         CoopPlayersPanel.Hide();
         if (actions == null || !actions.Alive)
         {
-            actions = new CoopMenu("Co-op pause actions",260,108,true);
+            actions = new CoopMenu("Co-op pause actions",260,158,true);
             actions.Action("Co-op players (F9)",8,8,244,42,() => showPlayers = true);
             look = actions.Action("Change look",8,58,244,42,() => BodyPicker.Show(false));
+            pause = actions.Action("Pause for everyone",8,108,244,42,() => SharedPause.Toggle());
         }
         actions.Fit();
+        pause.GetComponentInChildren<TMPro.TMP_Text>().text = SharedPause.Active ? "Resume for everyone" : "Pause for everyone";
         look.interactable = BodyPick.CanChoose;
         look.GetComponentInChildren<TMPro.TMP_Text>().text = look.interactable ? "Change look" : "Waiting for save";
     }
@@ -230,6 +233,7 @@ internal static class CoopUi
                 return;
             }
             if (!BodyPicker.IsOpen && Paused && FreeRoam.VoteScene != null) DrawVote();
+            if (SharedPause.Active && !BodyPicker.IsOpen && !Paused) DrawSharedPause();
         }
         catch (Exception e)
         {
@@ -256,6 +260,20 @@ internal static class CoopUi
         if (GUILayout.Button("Go", button)) FreeRoam.VoteChoice = 1;
         if (GUILayout.Button("Stay", button)) FreeRoam.VoteChoice = 2;
         GUILayout.EndHorizontal();
+        GUILayout.EndArea();
+    }
+
+    // Shown to every player while the shared pause is on and their ESC menu is closed.
+    private static void DrawSharedPause()
+    {
+        float w = 380f, h = 120f;
+        Rect r = new Rect((Screen.width - w) / 2f, Screen.height * 0.18f, w, h);
+        UiShield.Block(r);
+        Panel(r);
+        GUILayout.BeginArea(new Rect(r.x + 16, r.y + 12, w - 32, h - 24));
+        GUILayout.Label("<size=20><b>Paused for everyone</b></size>", label);
+        GUILayout.Label("Paused by " + SharedPause.By + ". Anyone can resume.", label);
+        if (GUILayout.Button("Resume for everyone", button)) SharedPause.Toggle();
         GUILayout.EndArea();
     }
 
