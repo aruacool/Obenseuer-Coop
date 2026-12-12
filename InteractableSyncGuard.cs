@@ -87,7 +87,19 @@ internal static partial class InteractableSync
         seen.Add(relay);
         FieldInfo outputsField = AccessTools.Field(relay.GetType(), "outputs");
         if (outputsField == null) return "a relay without outputs (" + relay.GetType().Name + ")";
-        System.Collections.IEnumerable outputs = outputsField.GetValue(relay) as System.Collections.IEnumerable;
+        return OutputsBlockerOf(outputsField.GetValue(relay) as System.Collections.IEnumerable, seen, depth, ref budget);
+    }
+
+    // The same judgement for a list of outputs held directly by an interactable (InteractableMoney.onPurchase).
+    internal static string OutputsBlocker(System.Collections.IEnumerable outputs)
+    {
+        HashSet<object> seen = new HashSet<object>();
+        int budget = 64;
+        return OutputsBlockerOf(outputs, seen, 0, ref budget);
+    }
+
+    private static string OutputsBlockerOf(System.Collections.IEnumerable outputs, HashSet<object> seen, int depth, ref int budget)
+    {
         if (outputs == null) return null;
         foreach (object output in outputs)
         {

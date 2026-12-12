@@ -296,8 +296,41 @@ internal static class MachineSync
             CoopLog.Log.Info("coop: machine: an answer for payment " + m.Index + " from " + from + " matched nothing (already refunded?)");
             return;
         }
-        if (m.Amount > 0f) CoopLog.Log.Info("coop: machine: payment " + pay.Id + " at " + pay.Key + " was used by the area's authority");
+        if (m.Amount > 0f)
+        {
+            CoopLog.Log.Info("coop: machine: payment " + pay.Id + " at " + pay.Key + " was used by the area's authority");
+            ReplayPaid(pay.Key);
+        }
         else Refund(pay, "the player running this area refused it");
+    }
+
+    // The authority fired the machine's outputs on its own game only: a paid gate opened there and stayed shut here
+    // (12-12). Once the payment is confirmed, the outputs run here too when every call they make only changes how the
+    // world looks or sounds (doors, animators, objects on or off, sounds; RelayAllow), the same rule the host uses to
+    // press a relay for a guest. Anything else (items, money, quests) stays the authority's alone.
+    private static void ReplayPaid(string key)
+    {
+        try
+        {
+            InteractableMoney machine = Find(key) as InteractableMoney;
+            if (machine == null)
+            {
+                CoopLog.Log.Info("coop: machine: " + key + " is not in this scene any more, its outputs are not replayed here");
+                return;
+            }
+            string blocker = InteractableSync.OutputsBlocker(machine.onPurchase);
+            if (blocker != null)
+            {
+                CoopLog.Log.Info("coop: machine: the outputs of " + key + " are left to the authority, " + blocker + " is more than a look or sound change");
+                return;
+            }
+            Shared.Apply(() => Fire(machine.onPurchase));
+            CoopLog.Log.Info("coop: machine: replayed the outputs of " + key + " on this game after the authority used the payment");
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("MachineSync.ReplayPaid", e);
+        }
     }
 
     private static void PayTick(float now)
