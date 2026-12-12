@@ -22,6 +22,14 @@ internal static partial class GuestWorld
     private const float SpawnOffset = 1.5f;
     private const float GroundProbeUp = 2f;
     private const float GroundProbeDown = 6f;
+    private const float SpawnEye = 1f;
+    private const float SpawnMaxRise = 1f;
+    private const float SpawnMaxDrop = 1.5f;
+    private const float FallGuardSeconds = 20f;
+    private static Vector3 fallSafe;
+    private static float fallYaw;
+    private static float fallUntil;
+    private static int fallRescues;
     private const int MaxHostName = 32;
     private const string CoopFolderName = "Coop";
     private const string SavesSegment = "Saves";
@@ -105,6 +113,7 @@ internal static partial class GuestWorld
         fadeSeen = false;
         spawnDue = false;
         spawnAt = 0f;
+        fallUntil = 0f;
         hostLeftNoticed = false;
         GuestSession.MarkLoading(LoadTimeout);
         loadStartedAt = Time.realtimeSinceStartup;
@@ -169,6 +178,7 @@ internal static partial class GuestWorld
         fadeSeen = false;
         spawnDue = false;
         spawnAt = 0f;
+        fallUntil = 0f;
         hostLeftNoticed = false;
         GuestSession.MarkReload(ticket.Manifest.hostScene, LoadTimeout);
         loadStartedAt = Time.realtimeSinceStartup;
@@ -243,6 +253,7 @@ internal static partial class GuestWorld
                 Spawn();
                 GuestBackstory.ApplyIfDue();
             }
+            FallGuardTick();
             if (GuestSession.Current == GuestSession.Phase.Loaded && GameRefs.LocalPlayer == null)
             {
                 End("the guest left the world");
@@ -535,6 +546,7 @@ internal static partial class GuestWorld
     {
         CoopLog.Log.Info("coop: guest session ended: " + reason);
         spawnDue = false;
+        fallUntil = 0f;
         Session.RejoinAllowed();
         Puppet.Suppress(Session.HostId, false);
         GuestSession.End();

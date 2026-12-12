@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.21-preview8";
+    public const string LobbyVersion = "0.12.2-dtail.21-preview9";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -357,6 +357,19 @@ public class Plugin : BaseUnityPlugin
         if (LobbyKeys.Busy())
         {
             CoopLog.Log.Info("leave key ignored: the game is busy");
+            return;
+        }
+        LeaveConfirm.Result result = LeaveConfirm.Press(Time.unscaledTime, GameRefs.LocalPlayer != null, FreeRoam.VoteScene != null);
+        if (result == LeaveConfirm.Result.Ignore)
+        {
+            CoopLog.Log.Info("leave key taken by the open travel invite, not a leave");
+            return;
+        }
+        if (result == LeaveConfirm.Result.Arm)
+        {
+            string what = Session.IsHost ? "close the co-op lobby for everyone" : "leave the host's world";
+            CoopNotice.Show("leave|confirm", "Press the leave key (F7) again within " + (int)LeaveConfirm.Window + " s to " + what + ".", LeaveConfirm.Window);
+            CoopLog.Log.Info("leave key pressed once in a world, waiting for a second press");
             return;
         }
         Session.Leave();

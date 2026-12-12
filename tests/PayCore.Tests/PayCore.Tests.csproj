@@ -39,6 +39,8 @@
     <Compile Include="../../BodyChoices.cs" />
     <Compile Include="../../PlantWire.cs" />
     <Compile Include="../../MachineWire.cs" />
+    <Compile Include="../../LeaveConfirm.cs" />
+    <Compile Include="../../FallGuardRule.cs" />
     <Compile Include="../../ClockStep.cs" />
     <Compile Include="../../ContainerBudget.cs" />
   </ItemGroup>

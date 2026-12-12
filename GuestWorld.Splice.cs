@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -147,32 +148,112 @@ internal static partial class GuestWorld
         if (hostX == 0f && hostY == 0f && hostZ == 0f)
         {
             CoopLog.Log.Info("coop: the host sent no position, the guest stays at the scene entrypoint");
+            ArmFallGuard(body.position, body.eulerAngles.y);
             return;
         }
-        Vector3 offset = Quaternion.Euler(0f, hostYaw, 0f) * Vector3.right * SpawnOffset;
-        Vector3 target = new Vector3(hostX, hostY, hostZ) + offset;
-        RaycastHit hit;
-        if (Physics.Raycast(target + Vector3.up * GroundProbeUp, Vector3.down, out hit, GroundProbeUp + GroundProbeDown))
+        Vector3 host = new Vector3(hostX, hostY, hostZ);
+        string how;
+        Vector3 target = SpawnPoint(host, hostYaw, out how);
+        if (TeleportTo(target, hostYaw))
         {
-            target = hit.point + Vector3.up * 0.1f;
+            CoopLog.Log.Info("coop: guest spawned at " + target.ToString() + " " + how);
+            ArmFallGuard(target, hostYaw);
         }
+    }
+
+    // A spot beside the host that is on the same side of every wall and has a floor under it. The old spawn put the
+    // guest 1.5 m to the host's right whatever was there, and its ground probe also took trigger volumes for floors,
+    // so a guest could land behind a wall or on nothing and fall out of the map (12-12, General Store).
+    private static Vector3 SpawnPoint(Vector3 host, float yaw, out string how)
+    {
+        Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+        Vector3[] sides = { Vector3.right, Vector3.left, Vector3.back, Vector3.forward };
+        string[] names = { "right of", "left of", "behind", "in front of" };
+        for (int i = 0; i < sides.Length; i++)
+        {
+            Vector3 candidate = host + turn * sides[i] * SpawnOffset;
+            Vector3 ground;
+            if (Linecast(host + Vector3.up * SpawnEye, candidate + Vector3.up * SpawnEye)) continue;
+            if (!Ground(candidate, host.y, out ground)) continue;
+            how = names[i] + " the host";
+            return ground;
+        }
+        Vector3 under;
+        if (Ground(host, host.y, out under))
+        {
+            how = "on the host's spot (no free side)";
+            return under;
+        }
+        how = "on the host's spot (no floor found, the host's own height is used)";
+        return host + Vector3.up * 0.1f;
+    }
+
+    private static bool Linecast(Vector3 from, Vector3 to)
+    {
+        return Physics.Linecast(from, to, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+    }
+
+    private static bool Ground(Vector3 at, float hostHeight, out Vector3 point)
+    {
+        point = at;
+        RaycastHit hit;
+        if (!Physics.Raycast(at + Vector3.up * GroundProbeUp, Vector3.down, out hit, GroundProbeUp + GroundProbeDown, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+        float rise = hit.point.y - hostHeight;
+        if (rise > SpawnMaxRise || rise < -SpawnMaxDrop) return false;
+        point = hit.point + Vector3.up * 0.1f;
+        return true;
+    }
+
+    private static bool TeleportTo(Vector3 position, float yaw)
+    {
+        Transform body = GameRefs.LocalPlayer;
+        PlayerLocator locator = PlayerLocator.instance;
+        if (body == null || locator == null) return false;
         GameObject marker = new GameObject("CoopGuestSpawn");
         try
         {
-            marker.transform.position = target;
-            marker.transform.eulerAngles = new Vector3(0f, hostYaw, 0f);
+            marker.transform.position = position;
+            marker.transform.eulerAngles = new Vector3(0f, yaw, 0f);
             marker.transform.localScale = body.localScale;
             locator.Teleport(marker.transform);
-            CoopLog.Log.Info("coop: guest spawned at " + target.ToString() + " near the host");
+            return true;
         }
         catch (Exception e)
         {
             CoopLog.Once("GuestWorld.spawn", e);
+            return false;
         }
         finally
         {
             UnityEngine.Object.Destroy(marker);
         }
+    }
+
+    // For a short while after a guest load, a guest that drops far below where it was placed is put back there.
+    private static void ArmFallGuard(Vector3 safe, float yaw)
+    {
+        fallSafe = safe;
+        fallYaw = yaw;
+        fallUntil = Time.realtimeSinceStartup + FallGuardSeconds;
+        fallRescues = 0;
+    }
+
+    private static void FallGuardTick()
+    {
+        if (fallUntil <= 0f) return;
+        if (Time.realtimeSinceStartup > fallUntil || GuestSession.Current != GuestSession.Phase.Loaded)
+        {
+            fallUntil = 0f;
+            return;
+        }
+        Transform body = GameRefs.LocalPlayer;
+        if (body == null) return;
+        float drop = fallSafe.y - body.position.y;
+        if (!FallGuardRule.Rescue(drop, fallRescues)) return;
+        fallRescues++;
+        CoopLog.Log.Info("coop: the guest fell " + drop.ToString("0.0", CultureInfo.InvariantCulture) + " m below where it was placed, put back at " + fallSafe.ToString() + " (rescue " + fallRescues + ")");
+        if (TeleportTo(fallSafe, fallYaw)) Session.SetNotice("You fell through the floor after loading and were put back.");
+        fallUntil = Time.realtimeSinceStartup + FallGuardSeconds;
     }
 
     public static bool LoadRoutineActive

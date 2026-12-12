@@ -608,14 +608,27 @@ internal static class MachineSync
         {
             InteractableMoney pay = target as InteractableMoney;
             string refused = Departing ? "this machine is leaving the area" : pay == null ? "the machine was not found" : !pay.active ? "the machine is off" : null;
+            if (refused == null)
+            {
+                // Fire first and answer with what happened: a machine that throws must not keep the guest's money.
+                try
+                {
+                    Fire(pay.onPurchase);
+                    try { if (pay.purchaseSound != null) pay.purchaseSound.PlayMisc(pay.gameObject, false); }
+                    catch (Exception e) { CoopLog.Once("MachineSync.purchaseSound", e); }
+                }
+                catch (Exception e)
+                {
+                    refused = "the machine failed: " + e.Message;
+                    CoopLog.Once("MachineSync.FireMoney", e);
+                }
+            }
             if (m.Index > 0) Session.Send(from, MachineWire.Channel, MachineWire.Paid(m.Area, m.Key, m.Index, refused == null), true);
             if (refused != null)
             {
                 CoopLog.Log.Info("coop: machine: refused guest " + from + "'s payment at " + m.Key + ": " + refused);
                 return;
             }
-            if (pay.purchaseSound != null) pay.purchaseSound.PlayMisc(pay.gameObject, false);
-            Fire(pay.onPurchase);
             CoopLog.Log.Info("coop: machine: guest " + from + " paid at " + m.Key + ", fired its outputs");
             return;
         }

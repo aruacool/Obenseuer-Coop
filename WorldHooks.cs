@@ -66,9 +66,15 @@ internal static class WorldHooks
     }
 
     // Every SecondsPassed subscriber (flashlight drain, needs, container respawn, plants, fuel) is fed from here.
-    public static bool DeltaPrefix(TimeOfDayAzure __instance, ref int ___prevTime)
+    // A skipped step must also clear deltaTime: TimeOfDayAzure.Update runs UpdateTimers right after, which takes
+    // deltaTime off every game Timer (breakable and collectible respawns, crafting, relocks, RelayTimer). Left alone
+    // it repeats the last step on every held frame, which after a sleep or fast-forward can be minutes per frame.
+    public static bool DeltaPrefix(TimeOfDayAzure __instance, ref int ___prevTime, ref int ___deltaTime, ref int ___deltaTimeInvert)
     {
-        return WorldSync.DeltaStep(__instance, ref ___prevTime);
+        if (WorldSync.DeltaStep(__instance, ref ___prevTime)) return true;
+        ___deltaTime = 0;
+        ___deltaTimeInvert = 0;
+        return false;
     }
 
     public static bool RandomWeatherPrefix()

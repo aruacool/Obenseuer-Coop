@@ -133,9 +133,12 @@ class GameChecks
         bool run = true;
         if (guarded)
         {
-            object[] args = { time, prev };
-            run = (bool)mod.GetType("WorldSync").GetMethod("DeltaStep", All).Invoke(null, args);
+            FieldInfo dt = time.GetType().GetField("deltaTime", All), inv = time.GetType().GetField("deltaTimeInvert", All);
+            object[] args = { time, prev, dt.GetValue(time), inv.GetValue(time) };
+            run = (bool)mod.GetType("WorldHooks").GetMethod("DeltaPrefix", All).Invoke(null, args);
             Set(time, "prevTime", (int)args[1]);
+            Set(time, "deltaTime", (int)args[2]);
+            Set(time, "deltaTimeInvert", (int)args[3]);
         }
         if (run)
         {
@@ -172,6 +175,10 @@ class GameChecks
             Check(GameStep(time, ctl, 36000, 36001, true) == 1, "guarded: ordinary progression still counts");
             Check(GameStep(time, ctl, 86399, 2, true) == 3, "guarded: a real midnight counts 3 s");
             Check(GameStep(time, ctl, 36000, 36000 + 3 * 3600, true) == 3 * 3600, "guarded: accelerated time (sleep/wait) still counts");
+            FieldInfo deltaField = azure.GetField("deltaTime", All);
+            Check(deltaField != null && (int)deltaField.GetValue(time) == 3 * 3600, "TimeOfDayAzure.deltaTime carries the step to UpdateTimers");
+            Check(GameStep(time, ctl, 36000 + 3 * 3600, 36000 + 3 * 3600 - 1, true) == 0 && (int)deltaField.GetValue(time) == 0, "guarded: a held step clears deltaTime so the game Timers do not repeat the last step");
+            Check(GameStep(time, ctl, 40000, 30000, true) == 0 && (int)deltaField.GetValue(time) == 0, "guarded: a rebase clears deltaTime");
             Check(GameStep(time, ctl, 40000, 30000, true) == 0 && (int)prevField.GetValue(time) == 30000, "guarded: a large correction back rebases without publishing");
             sync.GetField("reseedFor", All).SetValue(null, time);
             Check(GameStep(time, ctl, 8 * 3600, 20 * 3600, true) == 0 && (int)prevField.GetValue(time) == 20 * 3600, "guarded: a re-seed jump publishes nothing");

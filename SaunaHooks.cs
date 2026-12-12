@@ -10,6 +10,10 @@ internal static class SaunaHooks
     private static bool loggedIgnition;
     private static int quietCalls;
     private static string lastQuietCaller;
+    private static float lastUseAt = -1000f;
+    // A switch can reach the sauna through a relay output with a delay or a RelayTimer, which runs after the press
+    // with no Interact on the stack. A sauna call this soon after the player's own use still counts as the press.
+    private const float PressWindow = 3f;
 
     public static bool Ready { get; private set; }
 
@@ -22,6 +26,9 @@ internal static class SaunaHooks
             Patch(harmony, "TurnOn", Type.EmptyTypes, "TurnOnPrefix", "TurnOnPostfix");
             Patch(harmony, "TurnOff", Type.EmptyTypes, "TurnOffPrefix", "TurnOffPostfix");
             Patch(harmony, "ThrowWater", Type.EmptyTypes, "WaterPrefix", "WaterPostfix");
+            MethodInfo use = AccessTools.Method(typeof(InteractObjects), "UseInteractable");
+            if (use != null) harmony.Patch(use, prefix: new HarmonyMethod(typeof(SaunaHooks), "UsePrefix"));
+            else CoopLog.Log.Info("coop: InteractObjects.UseInteractable was not found, sauna presses are told by the stack alone");
             installed = true;
         }
         catch (Exception e)
@@ -49,6 +56,11 @@ internal static class SaunaHooks
             return "exception: " + e.Message;
         }
         return "sauna hooks ok";
+    }
+
+    public static void UsePrefix()
+    {
+        lastUseAt = Time.realtimeSinceStartup;
     }
 
     public static bool TurnOnPrefix(Sauna __instance)
@@ -143,6 +155,7 @@ internal static class SaunaHooks
         if (!GuestSession.InHostWorld) return false;
         string caller;
         if (FromInteraction(out caller)) return false;
+        if (Time.realtimeSinceStartup - lastUseAt <= PressWindow) return false;
         quietCalls++;
         if (quietCalls == 1 || caller != lastQuietCaller || quietCalls % 50 == 0)
         {
