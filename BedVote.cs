@@ -43,6 +43,32 @@ internal static class BedVote
         get { return noRemotes; }
     }
 
+    public static string StillUp
+    {
+        get { return shownMissing; }
+    }
+
+    public static int InBedCount
+    {
+        get { return shownInBed; }
+    }
+
+    public static int Total
+    {
+        get { return shownTotal; }
+    }
+
+    public static void EnterVoluntary()
+    {
+        voluntary = true;
+        EnterBed();
+    }
+
+    public static void LeaveVoluntary()
+    {
+        LeaveBed();
+    }
+
     // This player counts as resting: in a bed (asleep or about to be) or using Wait. A passout does not count.
     public static bool LocalResting
     {
@@ -114,6 +140,7 @@ internal static class BedVote
     {
         WaitingController controller = WaitingController.instance;
         if (controller != null && controller.IsSleeping) return;
+        if (BedHold.Holding) return;
         LeaveBed();
     }
 
@@ -236,6 +263,7 @@ internal static class BedVote
     // A resting player who is waiting for the others can get up with F8.
     private static void GetUpKey()
     {
+        if (BedHold.Holding) return;
         if (!inBed && !(sleeping && !Solo.PassedOut)) return;
         if (!Input.GetKeyDown(KeyCode.F8)) return;
         if (Death.instance != null && Death.instance.dead) return;
@@ -256,6 +284,7 @@ internal static class BedVote
 
     private static void WaitNotice()
     {
+        if (BedHold.Holding) return;
         if (!inBed || shownTotal < 1 || shownInBed >= shownTotal) return;
         string text = (shownMissing.Length > 0 ? "Waiting for " + shownMissing : "Waiting for the other players") + " to sleep or wait. F8 gets you up.";
         CoopNotice.Show("bed|" + shownInBed.ToString(Inv) + "|" + shownTotal.ToString(Inv), text, WaitNoticeInterval);

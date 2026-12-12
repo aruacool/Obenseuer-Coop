@@ -58,6 +58,13 @@ internal static class RestRuleTests
         int sid; string kind, clip;
         Assert(HeldWire.ParseSound(HeldWire.Sound(77, "hold", "guitar_chord_3"), out sid, out kind, out clip) && sid == 77 && kind == "hold" && clip == "guitar_chord_3", "a guitar note round trips");
         Assert(!HeldWire.ParseSound("SND|77|boom|x", out sid, out kind, out clip) && !HeldWire.ParseSound("SND|-1|use|x", out sid, out kind, out clip), "bad sounds are refused");
+
+        var book = new System.Collections.Generic.Dictionary<string, SpotBook.Spot>();
+        book["fbe0"] = new SpotBook.Spot { Scene = "Open Sewer Tenement", X = 12.5f, Y = -3f, Z = 101.25f, Yaw = 270f };
+        book["bad|id"] = new SpotBook.Spot { Scene = "x" };
+        var back = SpotBook.Parse(SpotBook.Write(book));
+        Assert(back.Count == 1 && back["fbe0"].Scene == "Open Sewer Tenement" && back["fbe0"].Z == 101.25f && back["fbe0"].Yaw == 270f, "a spot round trips and bad ids are dropped");
+        Assert(SpotBook.Parse("a|b|1|2|3\nx|y|NaN|0|0|0\n\n").Count == 0, "broken spot lines are ignored");
     }
 
     private static void Assert(bool ok, string message)

@@ -234,6 +234,7 @@ internal static class CoopUi
             }
             if (!BodyPicker.IsOpen && Paused && FreeRoam.VoteScene != null) DrawVote();
             if (SharedPause.Active && !BodyPicker.IsOpen && !Paused) DrawSharedPause();
+            else if (BedHold.Holding && !BodyPicker.IsOpen && !Paused) DrawBedHold();
         }
         catch (Exception e)
         {
@@ -274,6 +275,21 @@ internal static class CoopUi
         GUILayout.Label("<size=20><b>Paused for everyone</b></size>", label);
         GUILayout.Label("Paused by " + SharedPause.By + ". Anyone can resume.", label);
         if (GUILayout.Button("Resume for everyone", button)) SharedPause.Toggle();
+        GUILayout.EndArea();
+    }
+
+    // Lying in bed awake until every player is in bed.
+    private static void DrawBedHold()
+    {
+        float w = 400f, h = 130f;
+        Rect r = new Rect((Screen.width - w) / 2f, Screen.height * 0.18f, w, h);
+        UiShield.Block(r);
+        Panel(r);
+        GUILayout.BeginArea(new Rect(r.x + 16, r.y + 12, w - 32, h - 24));
+        GUILayout.Label("<size=20><b>In bed " + BedVote.InBedCount + "/" + BedVote.Total + "</b></size>", label);
+        string up = BedVote.StillUp;
+        GUILayout.Label(up.Length > 0 ? "Waiting for " + up + " to go to bed." : "Waiting for the others to go to bed.", label);
+        if (GUILayout.Button("Get out of bed (F8)", button)) BedHold.GetUp();
         GUILayout.EndArea();
     }
 

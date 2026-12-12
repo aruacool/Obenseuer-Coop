@@ -151,6 +151,19 @@ internal static partial class GuestWorld
             ArmFallGuard(body.position, body.eulerAngles.y);
             return;
         }
+        Vector3 saved;
+        float savedYaw;
+        if (!spawnIsFollow && GuestSpot.TryGet(GuestSession.WorldId, GameRefs.AreaId, out saved, out savedYaw))
+        {
+            Vector3 floor;
+            if (Ground(saved, saved.y, out floor) && TeleportTo(floor, savedYaw))
+            {
+                CoopLog.Log.Info("coop: guest spawned at its last spot in this world " + floor.ToString());
+                ArmFallGuard(floor, savedYaw);
+                return;
+            }
+            CoopLog.Log.Info("coop: the guest's last spot " + saved.ToString() + " has no floor now, spawning beside the host");
+        }
         Vector3 host = new Vector3(hostX, hostY, hostZ);
         string how;
         Vector3 target = SpawnPoint(host, hostYaw, out how);

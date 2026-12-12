@@ -59,6 +59,12 @@ internal static partial class GuestWorld
     private static bool loadRoutineActive;
     private static bool loadAborted;
     private static bool followLoad;
+    private static bool spawnIsFollow;
+
+    public static bool SpawnPending
+    {
+        get { return spawnDue; }
+    }
     private static float spawnAt;
     private static string hostName = "";
     private static float hostX;
@@ -367,6 +373,7 @@ internal static partial class GuestWorld
         if (GuestSession.Current != GuestSession.Phase.Loading) return;
         bool follow = followLoad;
         followLoad = false;
+        spawnIsFollow = follow;
         GuestSession.MarkLoaded();
         TenementState.Resync();
         QuestGuest.Resync();

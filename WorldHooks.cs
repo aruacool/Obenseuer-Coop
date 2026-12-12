@@ -51,6 +51,7 @@ internal static class WorldHooks
             Patch(harmony, typeof(Sleep), "Use", Type.EmptyTypes, null, "BedUsePostfix", null);
             Patch(harmony, typeof(Sleep), "Wakeup", Type.EmptyTypes, null, "BedWakePostfix", null);
             Patch(harmony, typeof(WaitingUI), "CloseTimeSetUI", Type.EmptyTypes, null, "CloseTimeSetPostfix", null);
+            Patch(harmony, typeof(WaitingUI), "StartSleep", Type.EmptyTypes, "BedSleepPrefix", null, null);
             Timing = true;
         }
         catch (Exception e)
@@ -147,6 +148,11 @@ internal static class WorldHooks
     public static void WakeupPostfix(WaitingController __instance, bool __state)
     {
         if (__state && !(__instance.IsSleeping || __instance.IsWaiting)) BedVote.SleepEnded(Session.IsHost);
+    }
+
+    public static bool BedSleepPrefix(WaitingUI __instance, UnityEngine.GameObject ___setAlarm)
+    {
+        return BedHold.SleepPrefix(__instance, ___setAlarm);
     }
 
     public static void BedUsePostfix()
