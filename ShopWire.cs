@@ -23,8 +23,8 @@ internal static class ShopWire
 {
     public const string Channel = "shop";
     public const string KeyPrefix = "s-";
-    public const int MaxStock = 2048;
-    public const int MaxStockItems = 48;
+    public const int MaxStock = 4096;
+    public const int MaxStockItems = 96;
     private const int MaxText = 200;
     private const int MaxReason = 120;
     private const int MaxMeta = 16;
@@ -187,7 +187,7 @@ internal static class ShopWire
     {
         if (furniture == null) return null;
         string path = furniture.addressableAssetPath;
-        string key = string.IsNullOrEmpty(path) ? furniture.Id : path;
+        string key = string.IsNullOrEmpty(path) ? furniture.Id : ShopKey.Compact(path);
         if (string.IsNullOrEmpty(key) || key.Length > MaxText || key.IndexOfAny(BadKey) >= 0) return null;
         return key;
     }

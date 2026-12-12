@@ -22,6 +22,16 @@ internal static class LeaveConfirmTests
         Assert(!FallGuardRule.Rescue(-3f, 0), "going up is not a fall");
         Assert(FallGuardRule.Rescue(FallGuardRule.FallMeters, 0), "a fall out of the map is rescued");
         Assert(!FallGuardRule.Rescue(100f, FallGuardRule.MaxRescues), "rescues stop after the cap");
+
+        string lamp = "Assets/Content/Prefabs/Building System/Furniture/Lights/Beer Lamp.asset";
+        Assert(ShopKey.Compact(lamp) == "~Lights/Beer Lamp", "furniture keys are shortened: " + ShopKey.Compact(lamp));
+        Assert(ShopKey.Expand(ShopKey.Compact(lamp)) == lamp, "a short key expands back to the asset path");
+        Assert(ShopKey.Compact("Assets/Other/Thing.asset") == "Assets/Other/Thing.asset", "paths outside the furniture folder stay whole");
+        Assert(ShopKey.Expand("Assets/Other/Thing.asset") == "Assets/Other/Thing.asset", "a whole path is not expanded");
+        Assert(ShopKey.Compact("legacy-id") == "legacy-id" && ShopKey.Expand("legacy-id") == "legacy-id", "furniture ids without a path pass through");
+        Assert(ShopKey.Compact(ShopKey.Prefix + ShopKey.Suffix) == ShopKey.Prefix + ShopKey.Suffix, "an empty name is not shortened to nothing");
+        int perItem = ShopKey.Compact("Assets/Content/Prefabs/Building System/Furniture/Storage/Large Wooden Wardrobe Double.asset").Length + 4;
+        Assert(perItem * 96 < 4096, "a full 96-piece stock fits the stock field");
     }
 
     private static void Assert(bool ok, string message)

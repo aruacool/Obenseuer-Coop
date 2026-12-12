@@ -13,7 +13,7 @@ internal static class ShopStock
     private static readonly Dictionary<string, Furniture> resolved = new Dictionary<string, Furniture>();
     private static readonly HashSet<string> unresolved = new HashSet<string>();
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-    private static bool notCarriedLogged;
+    private static readonly HashSet<string> notCarriedFor = new HashSet<string>();
 
     public static void Forget()
     {
@@ -35,12 +35,12 @@ internal static class ShopStock
                 BuildingSystem.FurnitureInfo info = items[i];
                 if (info == null || info.furniture == null || info.amount <= 0) continue;
                 string key = ShopWire.ItemKey(info.furniture);
-                if (key == null) return NotCarried;
+                if (key == null) return Give(shop, "a furniture has no usable key (" + info.furniture.name + ")");
                 count++;
-                if (count > ShopWire.MaxStockItems) return NotCarried;
+                if (count > ShopWire.MaxStockItems) return Give(shop, "more than " + ShopWire.MaxStockItems + " kinds of furniture");
                 if (text.Length > 0) text.Append(';');
                 text.Append(key).Append(',').Append(info.amount.ToString(Inv));
-                if (text.Length > ShopWire.MaxStock) return NotCarried;
+                if (text.Length > ShopWire.MaxStock) return Give(shop, "the stock list is longer than " + ShopWire.MaxStock + " characters");
             }
             return text.ToString();
         }
@@ -51,6 +51,16 @@ internal static class ShopStock
         }
     }
 
+    private static readonly HashSet<string> givenUp = new HashSet<string>();
+
+    // The host's side: why a shop's stock is not sent, once per shop, so a guest's "not carried" can be traced.
+    private static string Give(BaseShop shop, string why)
+    {
+        string name = shop == null ? "a shop" : shop.name;
+        if (givenUp.Count < 64 && givenUp.Add(name)) CoopLog.Log.Info("coop: the stock of " + name + " is not sent to guests: " + why);
+        return NotCarried;
+    }
+
     public static bool TryApply(BaseShop shop, string text)
     {
         try
@@ -58,10 +68,9 @@ internal static class ShopStock
             if (shop == null || text == null) return false;
             if (text == NotCarried)
             {
-                if (!notCarriedLogged)
+                if (notCarriedFor.Count < 64 && notCarriedFor.Add(shop.name))
                 {
-                    notCarriedLogged = true;
-                    CoopLog.Log.Info("coop: the host does not carry the stock of a shop, the shop keeps its own list");
+                    CoopLog.Log.Info("coop: the host does not carry the stock of " + shop.name + ", the shop keeps its own list");
                 }
                 return false;
             }
@@ -181,8 +190,9 @@ internal static class ShopStock
         Furniture known;
         if (resolved.TryGetValue(itemId, out known)) return known;
         Furniture found = null;
-        if (itemId.IndexOf('/') >= 0) found = SavableScriptableObject.LoadFromPath(itemId) as Furniture;
-        if (found == null) found = FindLoaded(itemId);
+        string path = ShopKey.Expand(itemId);
+        if (path.IndexOf('/') >= 0) found = SavableScriptableObject.LoadFromPath(path) as Furniture;
+        if (found == null) found = FindLoaded(path);
         if (found != null)
         {
             resolved[itemId] = found;
