@@ -50,6 +50,8 @@ internal static class RestRuleTests
         r.Pos[1] = 0.05f; r.Rot[3] = 0.7071f; r.Rot[0] = 0.7071f;
         HeldWire.Hand rr, ll;
         Assert(HeldWire.ParseHeld(HeldWire.Held(r, new HeldWire.Hand()), out rr, out ll) && rr.Same(r) && ll.Empty, "a held item round trips");
+        HeldWire.Hand auto = new HeldWire.Hand { ItemId = 12790, Bone = "*" };
+        Assert(HeldWire.ParseHeld(HeldWire.Held(auto, null), out rr, out ll) && rr.Bone == "*" && rr.ItemId == 12790 && rr.Scale[0] == 1f, "a centred item round trips");
         Assert(HeldWire.ParseHeld(HeldWire.Held(null, null), out rr, out ll) && rr.Empty && ll.Empty, "empty hands round trip");
         Assert(!HeldWire.ParseHeld("HELD|1,a,0,0,0,0,0,0,1,1,1;-1", out rr, out ll), "a short hand is refused");
         Assert(!HeldWire.ParseHeld("HELD|1,a,9,0,0,0,0,0,1,1,1,1;-1", out rr, out ll), "an item far from the hand is refused");

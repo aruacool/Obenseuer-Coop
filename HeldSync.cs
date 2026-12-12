@@ -51,6 +51,9 @@ internal static class HeldSync
     private static float nextCheck;
     private static float sentAt;
     private static bool guitarUse;
+    private static readonly HashSet<int> described = new HashSet<int>();
+    private static readonly HashSet<string> noted = new HashSet<string>();
+    internal const string Auto = "*";
     private static bool installed;
 
     public static void Install()
@@ -114,25 +117,53 @@ internal static class HeldSync
         PlayerHandItems.IPlayerHandItem item = rightHand ? items.righthandItem : items.lefthandItem;
         if (item == null || item.item == null || !item.equipped) return h;
         GameObject model = item.objectThirdPerson;
+        h.ItemId = item.item.ID;
+        h.Bone = Auto;
         if (model == null) return h;
         Transform t = model.transform;
-        Transform parent = t.parent;
-        if (parent != null && t.IsChildOf(rig.transform))
+        Transform bone = anim.isHuman ? anim.GetBoneTransform(rightHand ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand) : null;
+        float near = bone == null ? -1f : Vector3.Distance(Center(model, t.position), bone.position);
+        Describe(h.ItemId, model, rig.transform, near);
+        // Only a model that is visibly in the hand (third person) tells us the grip; otherwise the others centre it.
+        if (bone == null || !model.activeInHierarchy || near < 0f || near > 0.6f) return h;
+        if (t.parent != null && t.IsChildOf(rig.transform))
         {
-            h.Bone = parent.name;
+            h.Bone = t.parent.name;
             Put(h, t.localPosition, t.localRotation, t.localScale);
+            return h;
         }
-        else
-        {
-            Transform bone = anim.isHuman ? anim.GetBoneTransform(rightHand ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand) : null;
-            if (bone == null) return h;
-            Vector3 ls = bone.lossyScale;
-            Vector3 ms = t.lossyScale;
-            Put(h, bone.InverseTransformPoint(t.position), Quaternion.Inverse(bone.rotation) * t.rotation,
-                new Vector3(ms.x / Mathf.Max(ls.x, 1e-4f), ms.y / Mathf.Max(ls.y, 1e-4f), ms.z / Mathf.Max(ls.z, 1e-4f)));
-        }
-        h.ItemId = item.item.ID;
+        h.Bone = "";
+        Vector3 ls = bone.lossyScale;
+        Vector3 ms = t.lossyScale;
+        Put(h, bone.InverseTransformPoint(t.position), Quaternion.Inverse(bone.rotation) * t.rotation,
+            new Vector3(ms.x / Mathf.Max(ls.x, 1e-4f), ms.y / Mathf.Max(ls.y, 1e-4f), ms.z / Mathf.Max(ls.z, 1e-4f)));
         return h;
+    }
+
+    private static Vector3 Center(GameObject root, Vector3 fallback)
+    {
+        bool any = false;
+        Bounds b = new Bounds(fallback, Vector3.zero);
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r is ParticleSystemRenderer) continue;
+            if (!any) { b = r.bounds; any = true; }
+            else b.Encapsulate(r.bounds);
+        }
+        return any ? b.center : fallback;
+    }
+
+    private static void Describe(int itemId, GameObject model, Transform rig, float near)
+    {
+        if (!described.Add(itemId)) return;
+        string path = model.name;
+        for (Transform p = model.transform.parent; p != null && path.Length < 300; p = p.parent) path = p.name + "/" + path;
+        HashSet<string> kinds = new HashSet<string>();
+        foreach (Component c in model.GetComponentsInChildren<Component>(true)) if (c != null) kinds.Add(c.GetType().Name);
+        string[] k = new string[kinds.Count];
+        kinds.CopyTo(k);
+        CoopLog.Log.Info("held: item " + itemId + " third-person model " + path + " active " + model.activeInHierarchy + ", in rig " + model.transform.IsChildOf(rig)
+            + ", " + (near < 0f ? "no hand bone" : near.ToString("0.00") + " m from the hand") + ", parts: " + string.Join(",", k));
     }
 
     private static void Put(HeldWire.Hand h, Vector3 p, Quaternion q, Vector3 s)
@@ -159,7 +190,9 @@ internal static class HeldSync
         {
             if (!Session.IsInLobby || ___audioSource == null || ___audioSource.clip == null || !___audioSource.isPlaying) return;
             int id = GuitarItem(__instance);
-            if (id >= 0) Session.SendAll(Channel, HeldWire.Sound(id, "hold", ___audioSource.clip.name), true);
+            if (id < 0) return;
+            Session.SendAll(Channel, HeldWire.Sound(id, "hold", ___audioSource.clip.name), true);
+            Note("sendhold." + id, "held: sending guitar notes of item " + id + " (" + ___audioSource.clip.name + ")");
         }
         catch (Exception e)
         {
@@ -202,6 +235,7 @@ internal static class HeldSync
         {
             if (!guitarUse || __result == null || usingItem < 0) return;
             Session.SendAll(Channel, HeldWire.Sound(usingItem, "use", __result.name), true);
+            Note("senduse." + usingItem, "held: sending guitar strums of item " + usingItem + " (" + __result.name + ")");
         }
         catch (Exception e)
         {
@@ -266,16 +300,43 @@ internal static class HeldSync
         built = want;
         Kit kit = KitOf(want.ItemId);
         if (kit == null || kit.Model == null) return;
-        Transform bone = Bone(anim, want.Bone, rightHand);
-        if (bone == null) return;
+        bool auto = want.Bone == Auto;
+        Transform bone = Bone(anim, auto ? "" : want.Bone, rightHand);
+        if (bone == null)
+        {
+            Note("nobone." + want.ItemId, "held: no hand bone on the figure for item " + want.ItemId);
+            return;
+        }
         obj = UnityEngine.Object.Instantiate(kit.Model, bone);
         obj.name = "Coop held " + want.ItemId;
-        obj.transform.localPosition = new Vector3(want.Pos[0], want.Pos[1], want.Pos[2]);
-        Quaternion q = new Quaternion(want.Rot[0], want.Rot[1], want.Rot[2], want.Rot[3]);
-        obj.transform.localRotation = q.x == 0f && q.y == 0f && q.z == 0f && q.w == 0f ? Quaternion.identity : Quaternion.Normalize(q);
-        obj.transform.localScale = new Vector3(want.Scale[0], want.Scale[1], want.Scale[2]);
-        Layer(obj.transform, anim.gameObject.layer);
+        if (auto)
+        {
+            obj.transform.localPosition = Vector3.zero;
+            obj.transform.localRotation = Quaternion.identity;
+            obj.transform.localScale = Vector3.one;
+            Vector3 lossy = bone.lossyScale;
+            if (lossy.x > 1e-4f) obj.transform.localScale = new Vector3(1f / lossy.x, 1f / lossy.y, 1f / lossy.z);
+            obj.transform.position += bone.position - Center(obj, bone.position);
+        }
+        else
+        {
+            obj.transform.localPosition = new Vector3(want.Pos[0], want.Pos[1], want.Pos[2]);
+            Quaternion q = new Quaternion(want.Rot[0], want.Rot[1], want.Rot[2], want.Rot[3]);
+            obj.transform.localRotation = q.x == 0f && q.y == 0f && q.z == 0f && q.w == 0f ? Quaternion.identity : Quaternion.Normalize(q);
+            obj.transform.localScale = new Vector3(want.Scale[0], want.Scale[1], want.Scale[2]);
+        }
+        int layer = BodyLayer(anim);
+        Layer(obj.transform, layer);
+        int shown = 0;
+        foreach (Renderer r in obj.GetComponentsInChildren<Renderer>(true))
+        {
+            r.enabled = true;
+            if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            shown++;
+        }
         obj.SetActive(true);
+        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " on bone " + bone.name + (auto ? " (centred)" : " (sender grip)") + ", layer " + layer + ", "
+            + shown + " renderer(s), " + Vector3.Distance(Center(obj, bone.position), bone.position).ToString("0.00") + " m from the hand");
     }
 
     private static void Drop(ref GameObject obj, ref HeldWire.Hand built)
@@ -297,6 +358,20 @@ internal static class HeldSync
         return anim.isHuman ? anim.GetBoneTransform(rightHand ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand) : null;
     }
 
+    private static int BodyLayer(Animator anim)
+    {
+        foreach (SkinnedMeshRenderer r in anim.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+        {
+            if (r.enabled) return r.gameObject.layer;
+        }
+        return anim.gameObject.layer;
+    }
+
+    private static void Note(string key, string text)
+    {
+        if (noted.Count < 200 && noted.Add(key)) CoopLog.Log.Info(text);
+    }
+
     private static void Layer(Transform t, int layer)
     {
         t.gameObject.layer = layer;
@@ -306,8 +381,12 @@ internal static class HeldSync
     private static void Play(ulong from, Peer p, int itemId, string kind, string clip)
     {
         Transform at = p.RightObj != null ? p.RightObj.transform : p.LeftObj != null ? p.LeftObj.transform : Puppet.ShellOf(from);
-        if (at == null) return;
-        if (p.Source == null || p.Source.transform != at)
+        if (at == null)
+        {
+            Note("nosrc." + from, "held: a guitar sound from " + Session.DisplayName(from) + " has nowhere to play (no figure here)");
+            return;
+        }
+        if (p.Source == null || p.Source.transform.parent != at)
         {
             if (p.Source != null) UnityEngine.Object.Destroy(p.Source.gameObject);
             GameObject go = new GameObject("Coop held sound");
@@ -324,7 +403,12 @@ internal static class HeldSync
         }
         Kit kit = KitOf(itemId);
         Snd snd;
-        if (kit == null || !kit.Sounds.TryGetValue(clip, out snd) || snd.Clip == null) return;
+        if (kit == null || !kit.Sounds.TryGetValue(clip, out snd) || snd.Clip == null)
+        {
+            Note("noclip." + itemId + "." + clip, "held: item " + itemId + " has no sound named " + clip + " here (" + (kit == null ? 0 : kit.Sounds.Count) + " known)");
+            return;
+        }
+        Note("play." + itemId, "held: playing guitar sounds of " + Session.DisplayName(from) + " (" + clip + ", distance " + snd.Min.ToString("0") + "-" + snd.Max.ToString("0") + " m)");
         p.Source.outputAudioMixerGroup = snd.Mixer;
         p.Source.minDistance = snd.Min;
         p.Source.maxDistance = Mathf.Max(snd.Max, snd.Min + 1f);
@@ -471,5 +555,6 @@ internal static class HeldSync
         sentRight = null;
         sentLeft = null;
         sentAt = 0f;
+        noted.Clear();
     }
 }
