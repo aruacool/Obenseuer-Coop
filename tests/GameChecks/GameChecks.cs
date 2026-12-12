@@ -114,6 +114,12 @@ class GameChecks
     }
     static void Menus()
     {
+        Func<char,bool> icons = c => "O-()9/".IndexOf(c)>=0;
+        Func<char,bool> upper = c => !char.IsLower(c);
+        Func<char,bool> ascii = c => c>=32 && c<=126;
+        Check(!(bool)Call("CoopMenu","CoversLabels",icons),"reject sparse icon glyphs from the pause menu");
+        Check(!(bool)Call("CoopMenu","CoversLabels",upper),"reject uppercase-only menu fonts");
+        Check((bool)Call("CoopMenu","CoversLabels",ascii),"accept full ASCII menu labels");
         string pending = (string)Call("BodyPick","HostKey","Saves/One/Slot1","");
         Check(!string.IsNullOrEmpty(pending) && pending != (string)Call("BodyPick","HostKey","Saves/Two/Slot1",""),"host appearance available before a guest joins and distinct per save");
         string key = (string)Call("BodyPick","HostKey","Saves/One/Slot1","abc123");

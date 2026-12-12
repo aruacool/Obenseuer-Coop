@@ -234,6 +234,7 @@ internal static partial class MainMenuButton
         panel.GetComponent<Image>().color = new Color(.075f, .085f, .08f, .98f);
         JoinBlocker(lobbyRoot);
         title = CloneLabel(template, "MULTIPLAYER", 36f);
+        CoopMenu.LobbyFont = title.font;
         title.color = new Color(1f, .79f, .42f);
         status = CloneLabel(template, "", 24f);
         message = CloneLabel(template, "", 20f);

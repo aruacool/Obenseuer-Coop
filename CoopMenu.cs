@@ -33,12 +33,47 @@ internal sealed class CoopMenu
         card.GetComponent<Image>().color = Panel;
         card.anchorMin = card.anchorMax = new Vector2(0,1);
         card.sizeDelta = new Vector2(w,h);
-        if (font == null && PauseMenu.instance != null)
-        {
-            TMP_Text sample = PauseMenu.instance.GetComponentInChildren<TMP_Text>(true);
-            if (sample != null) font = sample.font;
-        }
+        if (font == null) font = ResolveFont();
         Fit();
+    }
+
+    internal static TMP_FontAsset LobbyFont;
+    private static bool CoversLabels(Func<char,bool> has)
+    {
+        foreach (char c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-()/.,")
+            if (!has(c)) return false;
+        return true;
+    }
+
+    private static bool Readable(TMP_FontAsset candidate)
+    {
+        if (candidate == null || candidate.name.IndexOf("icon",StringComparison.OrdinalIgnoreCase)>=0 ||
+            candidate.name.IndexOf("symbol",StringComparison.OrdinalIgnoreCase)>=0) return false;
+        try
+        {
+            // Only check the primary atlas. Icon fonts can have a normal fallback.
+            return CoversLabels(c => candidate.HasCharacter(c,false,false));
+        }
+        catch (Exception e) { CoopLog.Once("CoopMenu.Font",e); return false; }
+    }
+
+    private static TMP_FontAsset ResolveFont()
+    {
+        TMP_FontAsset chosen = null;
+        try
+        {
+            if (Readable(LobbyFont)) chosen = LobbyFont;
+            else if (Readable(TMP_Settings.defaultFontAsset)) chosen = TMP_Settings.defaultFontAsset;
+            else
+            {
+                Font builtin = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (builtin != null) chosen = TMP_FontAsset.CreateFontAsset(builtin);
+            }
+        }
+        catch (Exception e) { CoopLog.Once("CoopMenu.ResolveFont",e); }
+        if (chosen == null) chosen = TMP_Settings.defaultFontAsset;
+        if (chosen != null) CoopLog.Log.Info("coop: pause and character menu font " + chosen.name);
+        return chosen;
     }
 
     internal static float Scale(float w,float h,float cw,float ch)
