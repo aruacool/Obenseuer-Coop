@@ -45,6 +45,19 @@ internal static class RestRuleTests
         Assert(!WorldBreakWire.ParseBreak("a|BR|g|1|0|NaN|2|3|4|5|6".Split('|'), out dmg, out typ, out dir, out pt), "a NaN break is refused");
         Assert(WorldBreakWire.ParseTaken(WorldBreakWire.Taken("Area", "fire-axe-1").Split('|')), "a take round trips");
         Assert(!WorldBreakWire.GuidOk("") && !WorldBreakWire.GuidOk(new string('g', 81)) && !WorldBreakWire.GuidOk("a|b"), "bad ids are refused");
+
+        HeldWire.Hand r = new HeldWire.Hand { ItemId = 1234, Bone = "mixamorig:RightHand" };
+        r.Pos[1] = 0.05f; r.Rot[3] = 0.7071f; r.Rot[0] = 0.7071f;
+        HeldWire.Hand rr, ll;
+        Assert(HeldWire.ParseHeld(HeldWire.Held(r, new HeldWire.Hand()), out rr, out ll) && rr.Same(r) && ll.Empty, "a held item round trips");
+        Assert(HeldWire.ParseHeld(HeldWire.Held(null, null), out rr, out ll) && rr.Empty && ll.Empty, "empty hands round trip");
+        Assert(!HeldWire.ParseHeld("HELD|1,a,0,0,0,0,0,0,1,1,1;-1", out rr, out ll), "a short hand is refused");
+        Assert(!HeldWire.ParseHeld("HELD|1,a,9,0,0,0,0,0,1,1,1,1;-1", out rr, out ll), "an item far from the hand is refused");
+        HeldWire.Hand odd = new HeldWire.Hand { ItemId = 5, Bone = "a,b;c|d" };
+        Assert(HeldWire.ParseHeld(HeldWire.Held(odd, null), out rr, out ll) && rr.Bone == "a_b_c_d", "bone names cannot break the message");
+        int sid; string kind, clip;
+        Assert(HeldWire.ParseSound(HeldWire.Sound(77, "hold", "guitar_chord_3"), out sid, out kind, out clip) && sid == 77 && kind == "hold" && clip == "guitar_chord_3", "a guitar note round trips");
+        Assert(!HeldWire.ParseSound("SND|77|boom|x", out sid, out kind, out clip) && !HeldWire.ParseSound("SND|-1|use|x", out sid, out kind, out clip), "bad sounds are refused");
     }
 
     private static void Assert(bool ok, string message)

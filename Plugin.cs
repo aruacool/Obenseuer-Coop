@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.21-preview14";
+    public const string LobbyVersion = "0.12.2-dtail.21-preview15";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -92,6 +92,8 @@ public class Plugin : BaseUnityPlugin
         if (!PrisonLocal.Install()) CoopLog.Log.Error("the prison hooks did not install, per player prison cells are off");
         DoorSync.Install();
         WorldBreak.Install();
+        HeldSync.Install();
+        EffectWatch.Install();
         DynamiteSync.Install();
         PowerSync.Init();
         try { LiquidSync.Install(new HarmonyLib.Harmony(PluginGuid + ".liquid")); } catch (Exception e) { CoopLog.Once("LiquidSync.Install", e); }
@@ -169,6 +171,7 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register("look", AppearanceSync.Handle)) CoopLog.Log.Error("channel look is owned by another mod, look sync is off");
         if (!Session.Register("world", OnWorld)) CoopLog.Log.Error("channel world is owned by another mod, clock, weather and session sync is off");
         if (!Session.Register(PoseSync.Channel, PoseSync.Handle)) CoopLog.Log.Error("channel " + PoseSync.Channel + " is owned by another mod, pose sync is off");
+        if (!Session.Register(HeldSync.Channel, HeldSync.Handle)) CoopLog.Log.Error("channel " + HeldSync.Channel + " is owned by another mod, held items are not shown");
         if (!Session.Register(SitSync.Channel, SitSync.Handle)) CoopLog.Log.Error("channel " + SitSync.Channel + " is owned by another mod, seat sync is off");
         if (!Session.Register(BuildWire.Channel, OnBuild)) CoopLog.Log.Error("channel " + BuildWire.Channel + " is owned by another mod, base sync is off");
         if (!Session.Register(ContainerWire.Channel, OnContainer)) CoopLog.Log.Error("channel " + ContainerWire.Channel + " is owned by another mod, container sharing is off");
@@ -317,6 +320,8 @@ public class Plugin : BaseUnityPlugin
             DrivePuppets();
             CoopMap.Tick();
             Puppet.Tick(Time.deltaTime);
+            HeldSync.Tick();
+            EffectWatch.Tick();
         }
         catch (Exception e)
         {
@@ -429,6 +434,7 @@ public class Plugin : BaseUnityPlugin
             CoopMap.Reset();
             DoorSync.Reset();
             WorldBreak.Reset();
+            HeldSync.Reset();
             PowerSync.Reset();
             NpcSync.Reset();
             LiquidSync.Reset();

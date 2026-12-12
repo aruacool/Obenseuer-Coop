@@ -114,6 +114,12 @@ internal static class Puppet
         suppressed.Remove(id);
     }
 
+    public static Animator AnimOf(ulong id)
+    {
+        Figure figure;
+        return figures.TryGetValue(id, out figure) && figure.Shell != null && figure.Visible && figure.Built ? figure.Anim : null;
+    }
+
     public static Transform ShellOf(ulong id)
     {
         Figure figure;
