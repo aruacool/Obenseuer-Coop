@@ -504,7 +504,7 @@ internal static partial class WorldShip
         return name;
     }
 
-    private static bool IsWorldId(string id)
+    internal static bool IsWorldId(string id)
     {
         if (string.IsNullOrEmpty(id) || id.Length > MaxWorldIdLength) return false;
         for (int i = 0; i < id.Length; i++)

@@ -7,27 +7,22 @@ using UnityEngine;
 // game's controls are held so the mouse is free and the player does not walk.
 internal static class BodyPicker
 {
-    private const float Width = 840f;
-    private const float PreviewWidth = 300f;
-    private const float Height = 600f;
-    private const string SearchName = "CoopBodySearch";
+    private const int PageSize = 7;
+    private static CoopMenu menu;
+    private static UnityEngine.UI.RawImage picture;
+    private static TMPro.TMP_Text caption, info, pageLabel;
+    private static UnityEngine.UI.Button prev, next;
+    private static readonly UnityEngine.UI.Button[] options = new UnityEngine.UI.Button[PageSize];
+    private static int page;
     private static bool open;
     private static bool first;
     private static string selected;
     private static string query = "";
     private static string listedFor;
     private static List<NpcEntry> listed = new List<NpcEntry>();
-    private static Vector2 scroll;
+
     private static GameObject holder;
     private static GameController grabbedOn;
-    private static GUIStyle box;
-    private static GUIStyle label;
-    private static GUIStyle small;
-    private static GUIStyle button;
-    private static GUIStyle row;
-    private static GUIStyle rowOn;
-    private static GUIStyle field;
-
     public static bool IsOpen
     {
         get { return open; }
@@ -42,7 +37,8 @@ internal static class BodyPicker
         selected = BodyPick.Current ?? BodyChoices.Own;
         query = "";
         listedFor = null;
-        scroll = Vector2.zero;
+        page = 0;
+        CoopUi.ClosePlayers();
         Grab();
     }
 
@@ -50,6 +46,8 @@ internal static class BodyPicker
     {
         if (!open) return;
         open = false;
+        if (menu != null) menu.Remove();
+        menu = null;
         Release();
     }
 
@@ -66,84 +64,79 @@ internal static class BodyPicker
             Close();
             return;
         }
-        if (grabbedOn != GameController.instance) Grab();
-    }
-
-    public static void Draw()
-    {
-        if (!open) return;
         try
         {
-            Styles();
-            Event e = Event.current;
-            if (e != null && e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
-            {
-                Cancel();
-                e.Use();
-                return;
-            }
-            Rect r = new Rect((Screen.width - Width) / 2f, (Screen.height - Height) / 2f, Width, Height);
-            Color old = GUI.color;
-            GUI.color = new Color(0.08f, 0.07f, 0.06f, 0.95f);
-            GUI.Box(r, GUIContent.none, box);
-            GUI.color = old;
+            if (CoopUi.DeathOpen || Input.GetKeyDown(KeyCode.Escape)) { Cancel(); return; }
+            if (grabbedOn != GameController.instance) Grab();
+            if (menu == null || !menu.Alive) Build();
+            menu.Fit();
             BodyPreview.Show(selected);
-            DrawPreview(new Rect(r.xMax - PreviewWidth - 18f, r.y + 60f, PreviewWidth, r.height - 80f));
-            GUILayout.BeginArea(new Rect(r.x + 18, r.y + 14, r.width - 54 - PreviewWidth, r.height - 28));
-            GUILayout.Label("<size=22><b>How the others see you</b></size>", label);
-            GUILayout.Label(first
-                ? "Pick a body for this save. Your friends see you as it; your own view does not change. You can change it later from the pause menu (Change look)."
-                : "Pick a body for this save. Your friends see you as it; your own view does not change.", small);
-            GUILayout.Space(6f);
-            if (GUILayout.Button("My own character", selected == BodyChoices.Own ? rowOn : row)) selected = BodyChoices.Own;
-            GUILayout.Space(6f);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Search", label, GUILayout.Width(64f));
-            GUI.SetNextControlName(SearchName);
-            query = GUILayout.TextField(query ?? "", 40, field);
-            GUILayout.EndHorizontal();
-            List<NpcEntry> list = Listed();
-            GUILayout.Label(list.Count + " NPC bod" + (list.Count == 1 ? "y" : "ies"), small);
-            scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
-            for (int i = 0; i < list.Count; i++)
-            {
-                NpcEntry entry = list[i];
-                string choice = BodyChoices.Npc(entry.Key);
-                string text = entry.Job.Length > 0 ? entry.Name + "  -  " + entry.Job : entry.Name;
-                if (GUILayout.Button(text, selected == choice ? rowOn : row)) selected = choice;
-            }
-            if (list.Count == 0) GUILayout.Label("No NPC matches that.", small);
-            GUILayout.EndScrollView();
-            GUILayout.Space(6f);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Use " + Describe(selected), button))
-            {
-                BodyPick.Choose(selected);
-                Close();
-            }
-            if (GUILayout.Button(first ? "Decide later" : "Cancel", button, GUILayout.Width(150f))) Cancel();
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
+            picture.texture = BodyPreview.Picture;
+            picture.enabled = picture.texture != null;
+            info.text = picture.enabled ? "" : BodyPreview.Failed ? "Preview unavailable" : "Preparing preview...";
         }
         catch (Exception e)
         {
-            CoopLog.Once("BodyPicker.Draw", e);
+            CoopLog.Once("BodyPicker.Tick",e);
+            Close();
         }
     }
 
-    private static void DrawPreview(Rect r)
+    private static void Build()
     {
-        GUI.Label(new Rect(r.x, r.y - 26f, r.width, 24f), "What the others see", small);
-        Texture picture = BodyPreview.Picture;
-        float side = Mathf.Min(r.width, r.height);
-        Rect pic = new Rect(r.x, r.y, r.width, side);
-        if (picture != null) GUI.DrawTexture(pic, picture, ScaleMode.ScaleAndCrop);
-        else
+        menu = new CoopMenu("Co-op character",900,600);
+        menu.Text("CHANGE LOOK",28,16,840,44,32,CoopMenu.Amber);
+        menu.Text("Choose how other players see you in this save.",28,60,840,30,18,CoopMenu.Muted);
+        menu.Action("My own character",28,104,444,40,() => Select(BodyChoices.Own));
+        menu.Search(28,154,444,38,q => { query = q; page = 0; Refresh(); });
+        for (int i=0;i<PageSize;i++)
         {
-            GUI.Box(pic, GUIContent.none);
-            GUI.Label(new Rect(pic.x + 12f, pic.y + pic.height / 2f - 12f, pic.width - 24f, 48f), BodyPreview.Failed ? "No preview here, the pick still works." : "Dressing the preview...", small);
+            int index = i;
+            options[i] = menu.Action("",28,202+i*39,444,35,() => {
+                var list = Listed();
+                int n = page*PageSize+index;
+                if (n<list.Count) Select(BodyChoices.Npc(list[n].Key));
+            });
         }
-        GUI.Label(new Rect(r.x, pic.yMax + 6f, r.width, 40f), Describe(selected), label);
+        prev = menu.Action("Previous",28,484,132,35,() => { page--; Refresh(); });
+        next = menu.Action("Next",340,484,132,35,() => { page++; Refresh(); });
+        pageLabel = menu.Text("",166,484,168,35,16,CoopMenu.Muted);
+        pageLabel.alignment = TMPro.TextAlignmentOptions.Center;
+        picture = menu.Picture(516,104,344);
+        info = menu.Text("",516,240,344,48,18,CoopMenu.Muted);
+        info.alignment = TMPro.TextAlignmentOptions.Center;
+        caption = menu.Text("",496,458,376,54,23,CoopMenu.Amber);
+        caption.alignment = TMPro.TextAlignmentOptions.Center;
+        menu.Action("Use this look",28,536,444,43,() => { BodyPick.Choose(selected); Close(); });
+        menu.Action(first ? "Decide later" : "Cancel",496,536,376,43,Cancel);
+        Refresh();
+    }
+
+    private static void Select(string choice)
+    {
+        selected = choice;
+        Refresh();
+    }
+
+    private static void Refresh()
+    {
+        var list = Listed();
+        int pages = Math.Max(1,(list.Count+PageSize-1)/PageSize);
+        page = Math.Max(0,Math.Min(page,pages-1));
+        caption.text = Describe(selected);
+        pageLabel.text = list.Count == 0 ? "No matches" : (page+1)+" / "+pages;
+        prev.interactable = page > 0;
+        next.interactable = page+1 < pages;
+        for (int i=0;i<PageSize;i++)
+        {
+            int n = page*PageSize+i;
+            options[i].gameObject.SetActive(n<list.Count);
+            if (n>=list.Count) continue;
+            NpcEntry entry = list[n];
+            var label = options[i].GetComponentInChildren<TMPro.TMP_Text>();
+            label.text = entry.Name + (entry.Job.Length>0 ? "  -  "+entry.Job : "");
+            label.color = selected == BodyChoices.Npc(entry.Key) ? CoopMenu.Amber : Color.white;
+        }
     }
 
     private static void Cancel()
@@ -204,34 +197,5 @@ internal static class BodyPicker
         {
             CoopLog.Once("BodyPicker.Release", e);
         }
-    }
-
-    private static void Styles()
-    {
-        if (box != null) return;
-        box = new GUIStyle(GUI.skin.box);
-        box.normal.background = Texture2D.whiteTexture;
-        label = new GUIStyle(GUI.skin.label);
-        label.fontSize = 15;
-        label.richText = true;
-        label.wordWrap = true;
-        label.normal.textColor = new Color(0.93f, 0.88f, 0.76f);
-        small = new GUIStyle(label);
-        small.fontSize = 13;
-        small.normal.textColor = new Color(0.75f, 0.71f, 0.62f);
-        button = new GUIStyle(GUI.skin.button);
-        button.fontSize = 16;
-        button.fixedHeight = 36f;
-        row = new GUIStyle(GUI.skin.button);
-        row.fontSize = 14;
-        row.alignment = TextAnchor.MiddleLeft;
-        row.fixedHeight = 28f;
-        rowOn = new GUIStyle(row);
-        rowOn.normal.textColor = new Color(1f, 0.85f, 0.4f);
-        rowOn.hover.textColor = rowOn.normal.textColor;
-        rowOn.fontStyle = FontStyle.Bold;
-        field = new GUIStyle(GUI.skin.textField);
-        field.fontSize = 15;
-        field.fixedHeight = 26f;
     }
 }

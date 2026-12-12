@@ -112,12 +112,32 @@ class GameChecks
             }
         }
     }
+    static void Menus()
+    {
+        string pending = (string)Call("BodyPick","HostKey","Saves/One/Slot1","");
+        Check(!string.IsNullOrEmpty(pending) && pending != (string)Call("BodyPick","HostKey","Saves/Two/Slot1",""),"host appearance available before a guest joins and distinct per save");
+        string key = (string)Call("BodyPick","HostKey","Saves/One/Slot1","abc123");
+        var choices = new Dictionary<string,string> { {pending,"npc:Test"} };
+        Call("BodyPick","Promote",choices,pending,key);
+        Check(key=="host:abc123" && choices[key]=="npc:Test" && !choices.ContainsKey(pending),"early selection follows assigned world ID");
+        choices[pending] = "own";
+        Call("BodyPick","Promote",choices,pending,key);
+        Check(choices[key]=="npc:Test","existing world appearance wins");
+        foreach (var size in new[] {new[]{1909,871},new[]{1280,720},new[]{1024,768},new[]{3440,1440},new[]{720,1280},new[]{640,360}})
+        {
+            foreach(var card in new[] {new[]{900,600},new[]{850,610},new[]{260,108}})
+            {
+                float scale=(float)Call("CoopMenu","Scale",(float)size[0],(float)size[1],(float)card[0],(float)card[1]);
+                Check(scale>0 && (card[0]+7)*scale<size[0] && (card[1]+7)*scale<size[1],"menu "+card[0]+" fits "+size[0]+"x"+size[1]);
+            }
+        }
+    }
     static int Main(string[] args)
     {
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

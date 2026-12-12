@@ -103,6 +103,7 @@ internal static partial class CoopChat
                 if (BadState()) Close("the game state changed");
                 return;
             }
+            if (BodyPicker.IsOpen) return;
             bool plainKey = Key(openKey);
             bool slash = !plainKey && slashKey != null && slashKey.Value != KeyCode.None && Input.GetKeyDown(slashKey.Value);
             if (!plainKey && !slash)

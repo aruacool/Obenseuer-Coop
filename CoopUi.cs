@@ -15,6 +15,42 @@ internal static class CoopUi
     private static readonly Dictionary<ulong, float> sentAt = new Dictionary<ulong, float>();
     private static readonly HashSet<ulong> warned = new HashSet<ulong>();
     private static bool showPlayers;
+    private static CoopMenu actions;
+    private static UnityEngine.UI.Button look;
+
+    private static void HideActions()
+    {
+        if (actions != null) actions.Remove();
+        actions = null;
+    }
+
+    private static void Menus()
+    {
+        if (!Session.IsInLobby || DeathOpen || BodyPicker.IsOpen || !Paused)
+        {
+            ClosePlayers();
+            HideActions();
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.F9)) showPlayers = !showPlayers;
+        if (Input.GetKeyDown(KeyCode.Escape)) showPlayers = false;
+        if (showPlayers)
+        {
+            HideActions();
+            CoopPlayersPanel.Tick();
+            return;
+        }
+        CoopPlayersPanel.Hide();
+        if (actions == null || !actions.Alive)
+        {
+            actions = new CoopMenu("Co-op pause actions",260,108,true);
+            actions.Action("Co-op players (F9)",8,8,244,42,() => showPlayers = true);
+            look = actions.Action("Change look",8,58,244,42,() => BodyPicker.Show(false));
+        }
+        actions.Fit();
+        look.interactable = BodyPick.CanChoose;
+        look.GetComponentInChildren<TMPro.TMP_Text>().text = look.interactable ? "Change look" : "Waiting for save";
+    }
     private static GUIStyle box;
     private static GUIStyle label;
     private static GUIStyle button;
@@ -60,6 +96,7 @@ internal static class CoopUi
     {
         try
         {
+            Menus();
             if (!Session.IsInLobby) return;
             ReadMine();
             float now = Time.unscaledTime;
@@ -71,10 +108,6 @@ internal static class CoopUi
                 foreach (KeyValuePair<string, string> m in mine) Session.Send(peer, Channel, "MOD|" + m.Key + "|" + m.Value, true);
                 Session.Send(peer, Channel, "MODEND|" + mine.Count, true);
             }
-            CoopPlayersPanel.Tick();
-            if (Input.GetKeyDown(KeyCode.F9) && Paused) showPlayers = !showPlayers;
-            else if (showPlayers && Input.GetKeyDown(KeyCode.Escape)) showPlayers = false;
-            if (!Paused) showPlayers = false;
         }
         catch (Exception e)
         {
@@ -147,6 +180,7 @@ internal static class CoopUi
     internal static void ClosePlayers()
     {
         showPlayers = false;
+        CoopPlayersPanel.Hide();
     }
 
     private static bool Paused
@@ -157,6 +191,7 @@ internal static class CoopUi
     public static void Reset()
     {
         showPlayers = false;
+        HideActions();
         DeathOpen = false;
         CoopAvatars.Clear();
         CoopPlayersPanel.Reset();
@@ -195,26 +230,7 @@ internal static class CoopUi
                 DrawDeath();
                 return;
             }
-            if (BodyPicker.IsOpen)
-            {
-                UiShield.Full();
-                BodyPicker.Draw();
-                return;
-            }
-            if (!Paused) return;
-            if (FreeRoam.VoteScene != null) DrawVote();
-            if (!showPlayers)
-            {
-                Rect players = new Rect(Screen.width - 240, 20, 220, 36);
-                Rect look = new Rect(Screen.width - 240, 62, 220, 36);
-                UiShield.Block(players);
-                if (BodyPick.CanChoose) UiShield.Block(look);
-                if (GUI.Button(players, "Co-op players (F9)", button)) showPlayers = true;
-                else if (BodyPick.CanChoose && GUI.Button(look, "Change look", button)) BodyPicker.Show(false);
-                return;
-            }
-            UiShield.Full();
-            CoopPlayersPanel.Draw();
+            if (!BodyPicker.IsOpen && Paused && FreeRoam.VoteScene != null) DrawVote();
         }
         catch (Exception e)
         {
