@@ -119,6 +119,11 @@ internal static class GuestSession
         if (CoopDebug.On("sess")) CoopDebug.Event("sess", "phase", "guest phase Loading after " + Secs(Time.realtimeSinceStartup - phaseAt) + " in Placing, deadline " + Secs(timeout));
     }
 
+    internal static void ExtendDeadline(float until)
+    {
+        if (phase == Phase.Loading && until > deadline) deadline = until;
+    }
+
     internal static void MarkLoaded()
     {
         float loading = Time.realtimeSinceStartup - phaseAt;

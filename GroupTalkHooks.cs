@@ -26,6 +26,7 @@ internal static class GroupTalkHooks
         ok += Patch(harmony, AccessTools.Method(typeof(DialogueController), "ContinueButton"), "WatchingBoolPrefix", null);
         ok += Patch(harmony, AccessTools.Method(typeof(DialogueController), "ResponseButtons"), "WatchingBoolPrefix", null);
         Ready = ok == 6;
+        Patch(harmony, AccessTools.Method(typeof(DialogueController), "OnDialogueClosed", Type.EmptyTypes), "ClosedPrefix", null);
         CoopLog.Log.Info("coop: group talk hooks installed on " + ok + " of 6 targets");
         return Ready;
     }
@@ -84,6 +85,35 @@ internal static class GroupTalkHooks
         catch (Exception e)
         {
             CoopLog.Once("GroupTalkHooks.Click", e);
+        }
+    }
+
+    // Game bug made visible in co-op: DialogueController.OnDialogueClosed invokes onDialogueClosed without a null
+    // check, and only InteractableTalk.OnDialogueStart sets it. A conversation opened any other way (an NPC starting
+    // it, a group talk replay) then throws on close every frame, DialogueActive stays true and the controls are never
+    // handed back (1,522 exceptions in one guest's Player.log on 12-12). An empty callback lets the close finish.
+    private static readonly AccessTools.FieldRef<DialogueController, Action> ClosedCallback = SafeClosedRef();
+    private static bool closedLogged;
+
+    private static AccessTools.FieldRef<DialogueController, Action> SafeClosedRef()
+    {
+        try { return AccessTools.FieldRefAccess<DialogueController, Action>("onDialogueClosed"); }
+        catch (Exception) { return null; }
+    }
+
+    public static void ClosedPrefix(DialogueController __instance)
+    {
+        try
+        {
+            if (ClosedCallback == null || __instance == null || ClosedCallback(__instance) != null) return;
+            ClosedCallback(__instance) = delegate { };
+            if (closedLogged) return;
+            closedLogged = true;
+            CoopLog.Log.Info("coop: a conversation that was not opened through an NPC talk closed; its missing close callback was filled in so the game could finish closing it");
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GroupTalkHooks.ClosedPrefix", e);
         }
     }
 

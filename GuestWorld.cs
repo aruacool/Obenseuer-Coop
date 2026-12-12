@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -11,6 +12,13 @@ using UnityEngine;
 internal static partial class GuestWorld
 {
     private const float LoadTimeout = 60f;
+    // A load the game is still visibly working on (its load routine runs, the save data is busy) keeps going up to
+    // this long. A slow machine took 95 s (2.5 s frames) on 12-12: the 60 s abort ended the session while the game
+    // went on loading, the finished load was then ignored and every door refused with "the world is still loading".
+    private const float LoadHardTimeout = 300f;
+    private const float LoadExtendStep = 15f;
+    private static float loadStartedAt;
+    private static bool loadExtendedLogged;
     private const float SpawnOffset = 1.5f;
     private const float GroundProbeUp = 2f;
     private const float GroundProbeDown = 6f;
@@ -99,6 +107,8 @@ internal static partial class GuestWorld
         spawnAt = 0f;
         hostLeftNoticed = false;
         GuestSession.MarkLoading(LoadTimeout);
+        loadStartedAt = Time.realtimeSinceStartup;
+        loadExtendedLogged = false;
         if (Plugin.Instance == null)
         {
             GuestSession.Abort("the plugin is not running");
@@ -161,6 +171,8 @@ internal static partial class GuestWorld
         spawnAt = 0f;
         hostLeftNoticed = false;
         GuestSession.MarkReload(ticket.Manifest.hostScene, LoadTimeout);
+        loadStartedAt = Time.realtimeSinceStartup;
+        loadExtendedLogged = false;
         CoopLog.Log.Info("coop: following the host into " + ticket.Manifest.hostScene);
         if (Plugin.Instance == null)
         {
@@ -252,7 +264,21 @@ internal static partial class GuestWorld
             Abort("the load did not finish");
             return;
         }
-        if (Time.realtimeSinceStartup > GuestSession.Deadline) Abort("the load did not finish in time");
+        float now = Time.realtimeSinceStartup;
+        if (now <= GuestSession.Deadline) return;
+        bool working = loadRoutineActive || SaveController.Loading || SaveData.Busy;
+        if (working && now - loadStartedAt < LoadHardTimeout)
+        {
+            GuestSession.ExtendDeadline(now + LoadExtendStep);
+            if (!loadExtendedLogged)
+            {
+                loadExtendedLogged = true;
+                CoopLog.Log.Info("coop: the guest load is slow but still running after " + (now - loadStartedAt).ToString("0", CultureInfo.InvariantCulture)
+                    + " s, waiting up to " + LoadHardTimeout.ToString("0", CultureInfo.InvariantCulture) + " s");
+            }
+            return;
+        }
+        Abort(working ? "the load did not finish within " + LoadHardTimeout.ToString("0", CultureInfo.InvariantCulture) + " s" : "the load did not finish in time");
     }
 
     private static bool ReleaseIfHome()

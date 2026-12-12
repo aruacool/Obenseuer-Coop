@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
@@ -7,6 +8,8 @@ internal static class SaunaHooks
 {
     private static bool installed;
     private static bool loggedIgnition;
+    private static int quietCalls;
+    private static string lastQuietCaller;
 
     public static bool Ready { get; private set; }
 
@@ -54,6 +57,7 @@ internal static class SaunaHooks
         {
             if (Shared.Applying) return true;
             LogIgnition(__instance, "TurnOn", true);
+            if (Automatic("TurnOn")) return false;
             return SaunaGuest.Request(__instance, SaunaWire.OpOn);
         }
         catch (Exception e)
@@ -81,6 +85,7 @@ internal static class SaunaHooks
         {
             if (Shared.Applying) return true;
             LogIgnition(__instance, "TurnOff", false);
+            if (Automatic("TurnOff")) return false;
             return SaunaGuest.Request(__instance, SaunaWire.OpOff);
         }
         catch (Exception e)
@@ -107,6 +112,7 @@ internal static class SaunaHooks
         try
         {
             if (Shared.Applying) return true;
+            if (Automatic("ThrowWater")) return false;
             return SaunaGuest.RequestWater(__instance);
         }
         catch (Exception e)
@@ -127,6 +133,51 @@ internal static class SaunaHooks
         {
             CoopLog.Once("SaunaHooks.WaterPostfix", e);
         }
+    }
+
+    // On a guest in the host's world, only a player's own press is sent to the host. The scene also calls the sauna
+    // by itself (timers, triggers, loads); on a guest those used to become "Asking the host to turn the sauna off"
+    // again and again. The host runs those itself and sends the result, so here they are dropped quietly.
+    private static bool Automatic(string method)
+    {
+        if (!GuestSession.InHostWorld) return false;
+        string caller;
+        if (FromInteraction(out caller)) return false;
+        quietCalls++;
+        if (quietCalls == 1 || caller != lastQuietCaller || quietCalls % 50 == 0)
+        {
+            lastQuietCaller = caller;
+            CoopLog.Log.Info("coop: sauna " + method + " was called by the scene, not a player (" + caller + "), the host decides; " + quietCalls + " such call(s) so far");
+        }
+        return true;
+    }
+
+    // A player press always runs through a method named Interact (InteractObjects.UseInteractable -> X.Interact,
+    // also the area authority replaying a guest's press); timers, triggers and coroutines do not.
+    private static bool FromInteraction(out string caller)
+    {
+        caller = "unknown";
+        StackFrame[] frames = new StackTrace(2, false).GetFrames();
+        if (frames == null) return false;
+        bool named = false;
+        string chain = "";
+        int shown = 0;
+        for (int i = 0; i < frames.Length; i++)
+        {
+            MethodBase method = frames[i].GetMethod();
+            if (method == null) continue;
+            string type = method.DeclaringType == null ? "" : method.DeclaringType.Name;
+            if (method.Name == "Interact" || method.Name == "UseInteractable") return true;
+            if (type == "SaunaHooks" || method.Name.StartsWith("DMD<", StringComparison.Ordinal)) continue;
+            if (shown < 4)
+            {
+                chain += (named ? " < " : "") + type + "." + method.Name;
+                named = true;
+                shown++;
+            }
+        }
+        if (named) caller = chain;
+        return false;
     }
 
     private static void LogIgnition(Sauna sauna, string method, bool on)

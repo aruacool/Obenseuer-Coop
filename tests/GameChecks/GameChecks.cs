@@ -188,6 +188,27 @@ class GameChecks
             azure.GetField("instance", All).SetValue(null, null);
         }
     }
+    static bool FromInteraction()
+    {
+        object[] args = { null };
+        bool r = (bool)mod.GetType("SaunaHooks").GetMethod("FromInteraction", All).Invoke(null, args);
+        return r;
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool Interact() { return FromInteraction(); }
+    static void Guards()
+    {
+        Check(!FromInteraction(), "a sauna call from a timer or trigger is not taken for a player's press");
+        Check(Interact(), "a sauna call under an Interact is taken for a player's press");
+        Type dc = game.GetType("DialogueController");
+        object controller = Blank(dc);
+        FieldInfo closed = dc.GetField("onDialogueClosed", All);
+        Check(closed != null && closed.GetValue(controller) == null, "DialogueController.onDialogueClosed exists and starts empty");
+        // The fill-in comes before the log line; offline, logging needs the game's runtime and may throw.
+        try { mod.GetType("GroupTalkHooks").GetMethod("ClosedPrefix", All).Invoke(null, new object[] { controller }); }
+        catch (TargetInvocationException) { }
+        Check(closed.GetValue(controller) != null, "a conversation closed without a close callback gets an empty one");
+    }
     static void Menus()
     {
         Check((string)Call("GroupTalkPrompt","Clean","Malone\nPetronis")=="Malone Petronis","invite names stay on one line");
@@ -221,7 +242,7 @@ class GameChecks
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, Guards })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }
