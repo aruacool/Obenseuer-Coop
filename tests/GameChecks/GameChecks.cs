@@ -124,6 +124,8 @@ class GameChecks
     }
     static void Menus()
     {
+        Check((string)Call("GroupTalkPrompt","Clean","Malone\nPetronis")=="Malone Petronis","invite names stay on one line");
+        Check((string)Call("GroupTalkPrompt","Clean","  ")=="Someone","empty invite label has a fallback");
         Func<char,bool> icons = c => "O-()9/".IndexOf(c)>=0;
         Func<char,bool> upper = c => !char.IsLower(c);
         Func<char,bool> ascii = c => c>=32 && c<=126;
@@ -141,7 +143,7 @@ class GameChecks
         Check(choices[key]=="npc:Test","existing world appearance wins");
         foreach (var size in new[] {new[]{1909,871},new[]{1280,720},new[]{1024,768},new[]{3440,1440},new[]{720,1280},new[]{640,360}})
         {
-            foreach(var card in new[] {new[]{900,600},new[]{850,610},new[]{260,108}})
+            foreach(var card in new[] {new[]{900,600},new[]{850,610},new[]{260,108},new[]{500,174}})
             {
                 float scale=(float)Call("CoopMenu","Scale",(float)size[0],(float)size[1],(float)card[0],(float)card[1]);
                 Check(scale>0 && (card[0]+7)*scale<size[0] && (card[1]+7)*scale<size[1],"menu "+card[0]+" fits "+size[0]+"x"+size[1]);

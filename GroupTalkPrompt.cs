@@ -1,80 +1,108 @@
 using System;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
-// The yes/no box for a group quest talk. Drawn by the mod (like CoopAlert): the game's own confirm box only lives
-// inside shop screens. Y joins, N declines; the buttons work when the cursor is free.
+// A non-modal invite. Leave gameplay, cursor lock and keyboard focus with the game.
 internal static class GroupTalkPrompt
 {
-    private const float BoxWidth = 500f;
-    private const float BoxHeight = 210f;
-    private const float ButtonWidth = 150f;
-    private const float ButtonHeight = 36f;
-    private const int Depth = -90;
     private static int showingId;
-    private static string body;
     private static Action<bool> answer;
     private static float deadline;
-    private static GUIStyle box;
-    private static GUIStyle title;
-    private static GUIStyle text;
-    private static GUIStyle button;
+    private static CoopMenu menu;
+    private static TMP_Text timer;
+    private static RectTransform progress;
+    private static int seconds;
+    private const float Width = 500f;
+    private const float Height = 174f;
 
     public static bool Showing(int id)
     {
         return showingId != 0 && showingId == id;
     }
 
-    public static void Show(int id, string message, Action<bool> onAnswer)
+    public static void Show(int id, string player, string npc, bool vote, Action<bool> onAnswer)
     {
+        if (Showing(id)) return;
         if (showingId != 0) Answer(false);
         showingId = id;
-        body = message;
         answer = onAnswer;
         deadline = Time.unscaledTime + GroupTalkHost.AnswerSeconds;
-        CoopLog.Log.Info("coop: group talk " + id + " asking this player");
+        try
+        {
+            menu = new CoopMenu("Co-op dialogue invite",Width,Height,invite:true);
+            progress = menu.Progress(Width,3);
+            menu.Text(vote ? "QUEST VOTE" : "WATCH CONVERSATION",18,12,380,30,21,CoopMenu.Amber);
+            timer = menu.Text("",408,12,74,30,17,CoopMenu.Muted);
+            timer.alignment = TextAlignmentOptions.Right;
+            menu.Text(Clean(player),18,45,196,29,19,Color.white);
+            menu.Text(vote ? "asks to talk to" : "talks to",214,45,100,29,14,CoopMenu.Muted).alignment = TextAlignmentOptions.Center;
+            menu.Text(Clean(npc),318,45,164,29,19,Color.white).alignment = TextAlignmentOptions.Right;
+            menu.Text(vote ? "Everyone must agree to start." : "Joining is optional. The speaker chooses replies.",
+                18,77,464,29,16,CoopMenu.Muted);
+            var accept = menu.Action(vote ? "Join (Y)" : "Watch (Y)",18,116,226,42,() => { if (Showing(id)) Answer(true); });
+            var decline = menu.Action("Decline (N)",256,116,226,42,() => { if (Showing(id)) Answer(false); });
+            accept.navigation = decline.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+            seconds = -1;
+            UpdateTimer(GroupTalkHost.AnswerSeconds);
+            CoopLog.Log.Info("coop: group talk " + id + " asking this player");
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GroupTalkPrompt.Show",e);
+            Answer(false);
+        }
+    }
+
+    private static string Clean(string name)
+    {
+        return string.IsNullOrWhiteSpace(name) ? "Someone" : name.Replace('\n',' ').Replace('\r',' ').Replace('\t',' ').Trim();
+    }
+
+    private static void UpdateTimer(float left)
+    {
+        progress.sizeDelta = new Vector2(Width * Mathf.Clamp01(left / GroupTalkHost.AnswerSeconds),3);
+        int remaining = Mathf.CeilToInt(left);
+        if (seconds == remaining) return;
+        seconds = remaining;
+        timer.text = seconds + "s";
     }
 
     public static void Close()
     {
         showingId = 0;
         answer = null;
+        if (menu != null) menu.Remove();
+        menu = null;
+        timer = null;
+        progress = null;
+    }
+
+    private static bool Typing()
+    {
+        if (CoopChat.Typing || BodyPicker.IsOpen) return true;
+        GameObject selected = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
+        if (selected == null) return false;
+        var tmp = selected.GetComponentInParent<TMP_InputField>();
+        if (tmp != null && tmp.isFocused) return true;
+        var legacy = selected.GetComponentInParent<UnityEngine.UI.InputField>();
+        return legacy != null && legacy.isFocused;
     }
 
     public static void Tick()
     {
         if (showingId == 0) return;
-        if (Time.unscaledTime > deadline)
+        float left = deadline - Time.unscaledTime;
+        if (left <= 0 || menu == null || !menu.Alive)
         {
             Answer(false);
             return;
         }
+        menu.Fit();
+        UpdateTimer(left);
+        if (Typing()) return;
         if (Input.GetKeyDown(KeyCode.Y)) Answer(true);
         else if (Input.GetKeyDown(KeyCode.N)) Answer(false);
-    }
-
-    public static void Draw()
-    {
-        try
-        {
-            if (showingId == 0) return;
-            Styles();
-            Rect r = new Rect((Screen.width - BoxWidth) / 2f, Screen.height * 0.18f, BoxWidth, BoxHeight);
-            GUI.depth = Depth;
-            Color old = GUI.color;
-            GUI.color = new Color(0.08f, 0.07f, 0.06f, 0.94f);
-            GUI.Box(r, GUIContent.none, box);
-            GUI.color = old;
-            int left = Mathf.Max(0, Mathf.CeilToInt(deadline - Time.unscaledTime));
-            GUI.Label(new Rect(r.x + 20, r.y + 14, r.width - 40, 30), "Group conversation (" + left + "s)", title);
-            GUI.Label(new Rect(r.x + 20, r.y + 52, r.width - 40, 90), body, text);
-            float y = r.y + r.height - ButtonHeight - 16;
-            if (GUI.Button(new Rect(r.x + r.width / 2f - ButtonWidth - 10, y, ButtonWidth, ButtonHeight), "Join (Y)", button)) Answer(true);
-            else if (GUI.Button(new Rect(r.x + r.width / 2f + 10, y, ButtonWidth, ButtonHeight), "No (N)", button)) Answer(false);
-        }
-        catch (Exception e)
-        {
-            CoopLog.Once("GroupTalkPrompt.Draw", e);
-        }
     }
 
     private static void Answer(bool yes)
@@ -82,30 +110,7 @@ internal static class GroupTalkPrompt
         Action<bool> done = answer;
         Close();
         if (done == null) return;
-        try
-        {
-            done(yes);
-        }
-        catch (Exception e)
-        {
-            CoopLog.Once("GroupTalkPrompt.Answer", e);
-        }
-    }
-
-    private static void Styles()
-    {
-        if (box != null) return;
-        box = new GUIStyle(GUI.skin.box);
-        box.normal.background = Texture2D.whiteTexture;
-        title = new GUIStyle(GUI.skin.label);
-        title.fontSize = 20;
-        title.fontStyle = FontStyle.Bold;
-        title.normal.textColor = new Color(0.93f, 0.88f, 0.76f);
-        text = new GUIStyle(GUI.skin.label);
-        text.fontSize = 15;
-        text.wordWrap = true;
-        text.normal.textColor = new Color(0.93f, 0.88f, 0.76f);
-        button = new GUIStyle(GUI.skin.button);
-        button.fontSize = 16;
+        try { done(yes && Time.unscaledTime < deadline); }
+        catch (Exception e) { CoopLog.Once("GroupTalkPrompt.Answer",e); }
     }
 }

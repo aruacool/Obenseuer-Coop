@@ -14,20 +14,21 @@ internal sealed class CoopMenu
     private static TMP_FontAsset font;
     private readonly GameObject root;
     private readonly RectTransform card;
-    private readonly bool dock;
+    private readonly bool dock, top;
     private readonly float width, height;
     internal bool Alive { get { return root != null; } }
 
-    internal CoopMenu(string name, float w, float h, bool actions = false)
+    internal CoopMenu(string name, float w, float h, bool actions = false, bool invite = false)
     {
         width = w;
         height = h;
         dock = actions;
+        top = invite;
         root = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
         Canvas canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = actions ? 31000 : 32100;
-        if (!actions) root.AddComponent<Image>().color = new Color(0,0,0,.68f);
+        canvas.sortingOrder = invite ? 32200 : actions ? 31000 : 32100;
+        if (!actions && !invite) root.AddComponent<Image>().color = new Color(0,0,0,.68f);
         card = (RectTransform)new GameObject("Panel",typeof(RectTransform),typeof(Image)).transform;
         card.SetParent(root.transform,false);
         card.GetComponent<Image>().color = Panel;
@@ -88,6 +89,7 @@ internal sealed class CoopMenu
         float s = Scale(area.width,area.height,width,height);
         card.localScale = new Vector3(s,s,1);
         Vector2 pos = dock ? new Vector2(area.xMax-(width/2+7)*s,area.yMax-(height/2+7)*s) : area.center;
+        if (top) pos.y = area.yMax - (height/2+7)*s;
         card.anchoredPosition = new Vector2(pos.x,pos.y-Screen.height);
     }
 
@@ -124,6 +126,14 @@ internal sealed class CoopMenu
         t.color = color;
         t.text = value;
         return t;
+    }
+
+    internal RectTransform Progress(float w, float h)
+    {
+        Image bar = Part("Time remaining",0,0,w,h).AddComponent<Image>();
+        bar.raycastTarget = false;
+        bar.color = Amber;
+        return bar.rectTransform;
     }
 
     internal RawImage Picture(float x,float y,float size)

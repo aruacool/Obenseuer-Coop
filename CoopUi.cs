@@ -221,7 +221,6 @@ internal static class CoopUi
         {
             CoopAlert.Draw();
             CoopAlert.DrawWaiting();
-            GroupTalkPrompt.Draw();
             CoopChat.Draw();
             if (!Session.IsInLobby) return;
             Styles();

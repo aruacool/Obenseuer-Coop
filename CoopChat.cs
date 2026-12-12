@@ -42,6 +42,7 @@ internal static partial class CoopChat
     private static ConfigEntry<KeyCode> slashKey;
     private static GameObject holder;
     private static bool open;
+    internal static bool Typing { get { return open; } }
     private static bool grabbed;
     private static GameController grabbedOn;
     private static EventSystem navSystem;
