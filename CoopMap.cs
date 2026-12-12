@@ -37,6 +37,7 @@ internal static class CoopMap
     private static float nextMarkerReport;
     private static int lastScene = int.MinValue;
     private static string lastArea;
+    private static string loggedArea;
     private static TMP_FontAsset font;
     private static BepInEx.Configuration.ConfigEntry<bool> show;
 
@@ -56,7 +57,7 @@ internal static class CoopMap
         try
         {
             show = Plugin.Instance.Config.Bind("Map", "ShowOtherPlayers", true, "Draws every other player who is in the scene the map shows as a marker on the game's map, gold for the host.");
-            if (markerField == null || sizeField == null || canvasField == null)
+            if (markerField == null || sizeField == null)
             {
                 CoopLog.Log.Error("coop map: " + SelfCheck());
                 return;
@@ -75,7 +76,7 @@ internal static class CoopMap
         return "map markers " + (installed ? "installed" : "not installed")
             + ": Map.playerMarker " + (markerField == null ? "missing" : "resolved")
             + ", Map.mapsize " + (sizeField == null ? "missing" : "resolved")
-            + ", Map.imageCanvas " + (canvasField == null ? "missing" : "resolved")
+            + ", Map.imageCanvas " + (canvasField == null ? "missing (not needed)" : "resolved (not used for visibility)")
             + ", TMP font " + (font == null ? "looked up when a label is built" : "resolved");
     }
 
@@ -134,6 +135,11 @@ internal static class CoopMap
                 if (pair.Value.Seen != frame) gone.Add(pair.Key);
             }
             for (int i = 0; i < gone.Count; i++) Drop(gone[i]);
+            if (markers.Count > 0 && loggedArea != area)
+            {
+                loggedArea = area;
+                CoopLog.Log.Info("coop map: " + markers.Count + " other player(s) drawn on the map in " + area);
+            }
         }
         catch (Exception e)
         {
@@ -148,12 +154,23 @@ internal static class CoopMap
         lastArea = null;
     }
 
+    // Shown the way the game decides it: PlayerMarker.Update draws the player's own marker whenever the Map object is
+    // active. The old check also wanted Map.imageCanvas visible, but that is the unused "main map" overlay: Map.Start
+    // hides it and no game code shows it again, so no friend was ever drawn. Now only the canvas groups the player's
+    // own marker actually sits under count.
     private static bool Shown(Map map)
     {
         if (map == null || !map.gameObject.activeInHierarchy) return false;
-        if (canvasField == null) return true;
-        CanvasGroup group = canvasField.GetValue(map) as CanvasGroup;
-        return group == null || group.alpha > CanvasShown;
+        GameObject own = markerField == null ? null : markerField.GetValue(map) as GameObject;
+        if (own == null || !own.activeInHierarchy) return false;
+        CanvasGroup[] groups = own.GetComponentsInParent<CanvasGroup>(false);
+        for (int i = 0; i < groups.Length; i++)
+        {
+            if (groups[i] == null || !groups[i].enabled) continue;
+            if (groups[i].alpha <= CanvasShown) return false;
+            if (groups[i].ignoreParentGroups) break;
+        }
+        return true;
     }
 
     private static RectTransform Host(Map map)
