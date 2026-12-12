@@ -10,7 +10,9 @@ using UnityEngine.SceneManagement;
 // holds open) stays on the guest; what the machine does to the world runs on the area's authority:
 //   PutItemSelection   the guest takes the input item and adds the output to the container it holds, the authority
 //                      fires the option's effects (MSEL). Invoice payment machines are the guest's own business.
-//   InteractableMoney  the guest pays with its own money, the authority fires the purchase outputs (MFIRE money).
+//   InteractableMoney  the guest pays with its own money, the authority fires the purchase outputs (MFIRE money) and
+//                      answers (MPAID); a refused or unanswered payment is refunded. Coin slots of the gambling
+//                      machines each player runs locally (slot machine, pajatso, card table) stay local.
 //   InteractableItemRemover  the items leave the guest's inventory, the authority fires the relays that fired (MFIRE relays).
 //   RatTrap            the authority empties the trap with the catch sent to the guest (MTRAP, GuestServe).
 //   MinitrainFuelTank  the guest's fill is sent as a delta, the authority keeps and broadcasts the level (MFUEL, MTANK).
@@ -38,6 +40,9 @@ internal static class MachineSync
     private static readonly Dictionary<string, Interactable> cache = new Dictionary<string, Interactable>(StringComparer.Ordinal);
     private static readonly Dictionary<Type, Dictionary<string, FieldInfo>> relayFields = new Dictionary<Type, Dictionary<string, FieldInfo>>();
     private static int sceneHandle = -1;
+    private const float PayTimeout = 15f;
+    private static readonly PendingPays pays = new PendingPays();
+    private static readonly Dictionary<InteractableMoney, bool> personalSlots = new Dictionary<InteractableMoney, bool>();
     private static float nextIndex;
 
     // relays of the item remover a guest is using, muted while its Interact runs
@@ -187,6 +192,9 @@ internal static class MachineSync
         try
         {
             if (__instance == null || !__instance.active || !Guest) return true;
+            // A gambling machine is played on this machine with this player's money: its coin goes into the local
+            // machine, not into the authority's copy (which is why guests could not gamble).
+            if (PersonalSlot(__instance)) return true;
             string key = KeyOf(__instance);
             if (key == null)
             {
@@ -204,8 +212,14 @@ internal static class MachineSync
                 return false;
             }
             if (__instance.purchaseSound != null) __instance.purchaseSound.PlayMisc(__instance.gameObject, false);
-            Session.Send(authority, MachineWire.Channel, MachineWire.Fire(here, key, MachineWire.FireMoney, null), true);
-            CoopLog.Log.Info("coop: machine: paid " + __instance.price + " at " + key);
+            PendingPays.Pay pay = pays.Add(__instance.price, __instance.RM, key, authority, Time.unscaledTime);
+            if (!Session.Send(authority, MachineWire.Channel, MachineWire.Pay(here, key, pay.Id), true))
+            {
+                pays.Settle(pay.Id, authority);
+                Refund(pay, "it could not be sent to the player running this area");
+                return false;
+            }
+            CoopLog.Log.Info("coop: machine: paid " + __instance.price + (__instance.RM ? " RM" : " OC") + " at " + key + " (payment " + pay.Id + ")");
             return false;
         }
         catch (Exception e)
@@ -213,6 +227,90 @@ internal static class MachineSync
             CoopLog.Once("MachineSync.MoneyPrefix", e);
             return !InHostWorld;
         }
+    }
+
+    // True for the coin slot of a gambling machine every player runs locally (see InteractableGuard LocalKind):
+    // the slot sits on the machine, or its purchase outputs call into one.
+    private static bool PersonalSlot(InteractableMoney pay)
+    {
+        bool known;
+        if (personalSlots.TryGetValue(pay, out known)) return known;
+        bool personal = LocalGame(pay.gameObject);
+        if (!personal && pay.onPurchase != null)
+        {
+            for (int i = 0; i < pay.onPurchase.Length && !personal; i++)
+            {
+                Outputs.output output = pay.onPurchase[i];
+                UnityEngine.Events.UnityEvent evt = output == null ? null : output.OnTrigger;
+                if (evt == null) continue;
+                for (int c = 0; c < evt.GetPersistentEventCount() && !personal; c++)
+                {
+                    UnityEngine.Object target = evt.GetPersistentTarget(c);
+                    Component component = target as Component;
+                    GameObject go = component != null ? component.gameObject : target as GameObject;
+                    if (go != null && LocalGame(go)) personal = true;
+                }
+            }
+        }
+        if (personalSlots.Count > 256) personalSlots.Clear();
+        personalSlots[pay] = personal;
+        if (personal) CoopLog.Log.Info("coop: machine: the coin slot " + pay.name + " belongs to a gambling machine, it is played locally");
+        return personal;
+    }
+
+    private static bool LocalGame(GameObject go)
+    {
+        return go.GetComponentInParent<SlotMachineGameplay>() != null || go.GetComponentInParent<PajatsoGameplay>() != null
+            || go.GetComponentInParent<CardGameTable>() != null;
+    }
+
+    // The authority is leaving its area (loading the next scene or following the host): what it fires now happens in
+    // a scene nobody keeps, so it refuses and the guest gets its money back.
+    private static bool Departing
+    {
+        get
+        {
+            GuestSession.Phase phase = GuestSession.Current;
+            return SaveController.Loading || phase == GuestSession.Phase.Placing || phase == GuestSession.Phase.Loading;
+        }
+    }
+
+    private static void Refund(PendingPays.Pay pay, string why)
+    {
+        if (pay == null) return;
+        if (Money.instance == null)
+        {
+            CoopLog.Log.Error("coop: machine: payment " + pay.Id + " at " + pay.Key + " (" + pay.Price + (pay.Rm ? " RM" : " OC") + ") could not be refunded, there is no wallet: " + why);
+            return;
+        }
+        Money.instance.AddMoney((float)pay.Price, pay.Rm);
+        GuestGate.Notice(NoticeKind, "The machine did not work, your money was returned");
+        CoopLog.Log.Info("coop: machine: refunded " + pay.Price + (pay.Rm ? " RM" : " OC") + " for payment " + pay.Id + " at " + pay.Key + ": " + why);
+    }
+
+    private static void OnPaid(ulong from, MachineMsg m)
+    {
+        PendingPays.Pay pay = pays.Settle(m.Index, from);
+        if (pay == null)
+        {
+            CoopLog.Log.Info("coop: machine: an answer for payment " + m.Index + " from " + from + " matched nothing (already refunded?)");
+            return;
+        }
+        if (m.Amount > 0f) CoopLog.Log.Info("coop: machine: payment " + pay.Id + " at " + pay.Key + " was used by the area's authority");
+        else Refund(pay, "the player running this area refused it");
+    }
+
+    private static void PayTick(float now)
+    {
+        if (pays.Count == 0) return;
+        if (!InHostWorld)
+        {
+            List<PendingPays.Pay> left = pays.TakeAll();
+            CoopLog.Log.Info("coop: machine: " + left.Count + " unanswered payment(s) dropped, this player left the host's world");
+            return;
+        }
+        List<PendingPays.Pay> late = pays.Expired(now, PayTimeout);
+        for (int i = 0; i < late.Count; i++) Refund(late[i], "no answer within " + PayTimeout + " s");
     }
 
     private static void Fire(Outputs.output[] outputs)
@@ -440,13 +538,29 @@ internal static class MachineSync
         {
             if (!Session.Peers.Contains(from)) return;
             MachineMsg m;
-            if (!MachineWire.TryParse(text, out m) || m.Area != GameRefs.AreaId) return;
+            if (!MachineWire.TryParse(text, out m)) return;
+            if (m.Kind == MachineWire.KindPaid)
+            {
+                OnPaid(from, m);
+                return;
+            }
+            if (m.Area != GameRefs.AreaId)
+            {
+                if (m.Kind == MachineWire.KindFire && m.What == MachineWire.FireMoney && m.Index > 0)
+                    Session.Send(from, MachineWire.Channel, MachineWire.Paid(m.Area, m.Key, m.Index, false), true);
+                return;
+            }
             if (m.Kind == MachineWire.KindTank)
             {
                 if (from == FreeRoam.Authority && !FreeRoam.IAmAuthority) ApplyTank(m.Key, m.Amount);
                 return;
             }
-            if (!FreeRoam.IAmAuthority || !string.Equals(Session.AreaOf(from), m.Area, StringComparison.Ordinal) || !Admit(from)) return;
+            if (!FreeRoam.IAmAuthority || !string.Equals(Session.AreaOf(from), m.Area, StringComparison.Ordinal) || !Admit(from))
+            {
+                if (m.Kind == MachineWire.KindFire && m.What == MachineWire.FireMoney && m.Index > 0)
+                    Session.Send(from, MachineWire.Channel, MachineWire.Paid(m.Area, m.Key, m.Index, false), true);
+                return;
+            }
             if (m.Kind == MachineWire.KindSelect) ServeSelect(from, m);
             else if (m.Kind == MachineWire.KindFire) ServeFire(from, m);
             else if (m.Kind == MachineWire.KindTrap) ServeTrap(from, m);
@@ -493,7 +607,13 @@ internal static class MachineSync
         if (m.What == MachineWire.FireMoney)
         {
             InteractableMoney pay = target as InteractableMoney;
-            if (pay == null || !pay.active) return;
+            string refused = Departing ? "this machine is leaving the area" : pay == null ? "the machine was not found" : !pay.active ? "the machine is off" : null;
+            if (m.Index > 0) Session.Send(from, MachineWire.Channel, MachineWire.Paid(m.Area, m.Key, m.Index, refused == null), true);
+            if (refused != null)
+            {
+                CoopLog.Log.Info("coop: machine: refused guest " + from + "'s payment at " + m.Key + ": " + refused);
+                return;
+            }
             if (pay.purchaseSound != null) pay.purchaseSound.PlayMisc(pay.gameObject, false);
             Fire(pay.onPurchase);
             CoopLog.Log.Info("coop: machine: guest " + from + " paid at " + m.Key + ", fired its outputs");
@@ -575,8 +695,10 @@ internal static class MachineSync
         try
         {
             float now = Time.unscaledTime;
-            if (now < nextTick || !Session.IsInLobby) return;
+            if (now < nextTick) return;
             nextTick = now + TickEvery;
+            PayTick(now);
+            if (!Session.IsInLobby) return;
             string here = GameRefs.AreaId;
             if (here == null || here.Length > MachineWire.MaxArea) return;
             RefreshTanks(now);

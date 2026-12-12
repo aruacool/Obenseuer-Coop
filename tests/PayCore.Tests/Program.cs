@@ -890,6 +890,18 @@ internal static class Program
         Check(MachineWire.TryParse(MachineWire.Trap("A", "item-77"), out m) && m.Kind == MachineWire.KindTrap && m.Key == "item-77", "trap");
         Check(MachineWire.TryParse(MachineWire.Fuel("A", "guid-1", 2.5f), out m) && m.Kind == MachineWire.KindFuel && Math.Abs(m.Amount - 2.5f) < 0.001f, "fuel");
         Check(MachineWire.TryParse(MachineWire.Tank("A", "guid-1", 40f), out m) && m.Kind == MachineWire.KindTank && Math.Abs(m.Amount - 40f) < 0.001f, "tank");
+        Check(MachineWire.TryParse(MachineWire.Pay("A", "k", 42), out m) && m.Kind == MachineWire.KindFire && m.What == MachineWire.FireMoney && m.Index == 42, "pay carries its id");
+        Check(MachineWire.TryParse(MachineWire.Paid("A", "k", 42, true), out m) && m.Kind == MachineWire.KindPaid && m.Index == 42 && m.Amount == 1f, "paid ok");
+        Check(MachineWire.TryParse(MachineWire.Paid("A", "k", 7, false), out m) && m.Index == 7 && m.Amount == 0f, "paid refused");
+        Check(MachineWire.TryParse("MFIRE|A|k|money|", out m) && m.Index == 0, "a payment without id still parses (no answer expected)");
+
+        PendingPays pays = new PendingPays();
+        PendingPays.Pay p1 = pays.Add(5, false, "k", 9UL, 0f);
+        PendingPays.Pay p2 = pays.Add(3, true, "k", 9UL, 10f);
+        Check(p1.Id != p2.Id && pays.Count == 2, "payment ids are distinct");
+        Check(pays.Settle(p1.Id, 8UL) == null && pays.Count == 2, "an answer from another peer settled a payment");
+        Check(pays.Settle(p1.Id, 9UL) == p1 && pays.Settle(p1.Id, 9UL) == null, "a payment settled twice");
+        Check(pays.Expired(20f, 15f).Count == 0 && pays.Expired(25f, 15f).Count == 1 && pays.Count == 0, "an unanswered payment was not handed back for a refund");
     }
 
     private static void MachineWire_RejectsBad()
@@ -908,6 +920,8 @@ internal static class Program
         Check(!MachineWire.TryParse("MTRAP||k", out m), "empty area");
         Check(!MachineWire.TryParse("MTRAP|A|" + new string('k', 300), out m), "long key");
         Check(!MachineWire.TryParse("MNOPE|A|k", out m), "unknown kind");
+        Check(!MachineWire.TryParse("MPAID|A|k|0|1", out m) && !MachineWire.TryParse("MPAID|A|k|5|2", out m) && !MachineWire.TryParse("MPAID|A|k|-5|1", out m), "bad paid answers");
+        Check(!MachineWire.TryParse("MFIRE|A|k|money|abc", out m) && !MachineWire.TryParse("MFIRE|A|k|money|0", out m), "bad payment ids");
         Check(MachineWire.Trap("A|B", "k|x").Split('|').Length == 3, "pipes cleaned");
     }
 

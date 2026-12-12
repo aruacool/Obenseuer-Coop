@@ -9,6 +9,7 @@ internal static class RelayAllowTests
         Assert(RelayAllow.SafeCall(new[] { "MeshRenderer", "Renderer", "Component", "Object" }, "set_enabled"), "a renderer was refused");
         Assert(RelayAllow.SafeCall(new[] { "ToiletFlushSound", "MonoBehaviour", "Behaviour" }, "Play"), "a sound component was refused");
         Assert(RelayAllow.SafeCall(new[] { "RelayTimer", "Relay", "MonoBehaviour" }, "StartTimer"), "a timer relay was refused");
+        Assert(RelayAllow.SafeCall(new[] { "SetAnimatorValue", "MonoBehaviour", "Behaviour" }, "SetBoolToTrue"), "an animator value wrapper was refused");
 
         Assert(!RelayAllow.SafeCall(new[] { "RelayGoToPrison", "Relay", "MonoBehaviour" }, "triggerOutputs"), "sending the host to prison was allowed");
         Assert(!RelayAllow.SafeCall(new[] { "RelayLookAt", "Relay", "MonoBehaviour" }, "triggerOutputs"), "turning the host's camera was allowed");

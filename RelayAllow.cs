@@ -14,7 +14,9 @@ internal static class RelayAllow
     private static readonly string[] Allowed =
     {
         "GameObject", "Transform", "Animator", "Animation", "AudioSource", "Renderer", "Collider", "Rigidbody",
-        "Light", "LightTurnOffOn", "ParticleSystem", "Door", "Relay", "InteractableRelay"
+        "Light", "LightTurnOffOn", "ParticleSystem", "Door", "Relay", "InteractableRelay",
+        // SetAnimatorValue only sets Animator bools, floats and triggers (refused in the Kolhola hotel, 12-12)
+        "SetAnimatorValue"
     };
 
     private static readonly string[] AllowedWords = { "Sound", "Audio" };
