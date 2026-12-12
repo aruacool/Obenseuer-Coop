@@ -40,5 +40,6 @@
     <Compile Include="../../PlantWire.cs" />
     <Compile Include="../../MachineWire.cs" />
     <Compile Include="../../ClockStep.cs" />
+    <Compile Include="../../ContainerBudget.cs" />
   </ItemGroup>
 </Project>

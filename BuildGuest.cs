@@ -68,6 +68,12 @@ internal static partial class BuildGuest
         return managerGuid != null && replicated.Contains(managerGuid);
     }
 
+    // Changes whenever a synced piece is added or removed here; container keys depend on this table.
+    internal static int IdCount
+    {
+        get { return ids.Count; }
+    }
+
     public static string IdOf(GameObject go)
     {
         string id;

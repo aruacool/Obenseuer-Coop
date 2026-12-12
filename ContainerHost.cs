@@ -15,6 +15,7 @@ internal static partial class ContainerHost
     private static readonly List<string> stale = new List<string>();
     private static FieldInfo idsField;
     private static bool idsTried;
+    private static Dictionary<GameObject, string> idsTable;
     private static float noticeAt;
     private static string noticeText = "";
     private static string hostOpenKey;
@@ -579,7 +580,9 @@ internal static partial class ContainerHost
             idsField = typeof(BuildHost).GetField("ids", BindingFlags.NonPublic | BindingFlags.Static);
             if (idsField == null) CoopLog.Log.Error("coop: the build id table was not found, furniture containers cannot be shared");
         }
-        return idsField == null ? null : idsField.GetValue(null) as Dictionary<GameObject, string>;
+        // BuildHost.ids is static readonly: read it once (KeyOf calls this for every parent of every container).
+        if (idsTable == null && idsField != null) idsTable = idsField.GetValue(null) as Dictionary<GameObject, string>;
+        return idsTable;
     }
 
     private static Storage Find(ContainerInfo info)

@@ -21,6 +21,21 @@ internal static partial class ContainerHost
     private static float nextDigest;
     private static float digestNoSendBefore;
     private static float syncRefusedAt = -60f;
+    // Host digest scan, spread over frames: each step refreshes slots and hashes one container.
+    private const int ScanPerFrame = 16;
+    private const double ScanMilliseconds = 1.5;
+    private static UnityEngine.Object[] scanFound;
+    private static int scanAt;
+    private static string scanScene;
+    private static float scanStartedAt;
+    private static int scanFrames;
+    // Background repairs may use only this many of the blob layer's 16 transfers per peer, so a container open
+    // (which also needs a blob) always finds room.
+    private const int RepairCap = 6;
+    private const float RepairGiveUp = 90f;
+    private static readonly RepairSlots repairs = new RepairSlots(RepairCap);
+    private static bool repairsHooked;
+    private static float repairsFullAt = -60f;
 
     public static void ScanTick()
     {
@@ -32,6 +47,8 @@ internal static partial class ContainerHost
                 digestPrevious.Clear();
                 digestScene = null;
                 digestWasAuthority = false;
+                AbortScan();
+                repairs.Clear();
                 return;
             }
             bool authority = FreeRoam.IAmAuthority;
@@ -39,6 +56,7 @@ internal static partial class ContainerHost
             {
                 digestWasAuthority = authority;
                 digestScene = null;
+                AbortScan();
                 digestPresent.Clear();
                 digestPrevious.Clear();
                 nextDigest = 0f;
@@ -53,21 +71,33 @@ internal static partial class ContainerHost
                 digestScene = scene;
                 digestPresent.Clear();
                 digestPrevious.Clear();
+                AbortScan();
                 nextDigest = now;
             }
             if (Session.PeersInArea(scene).Count == 0)
             {
                 digestPresent.Clear();
                 digestPrevious.Clear();
+                AbortScan();
                 return;
             }
             bool arrived = Arrivals(scene);
             if (arrived) nextDigest = now;
             if (now < digestNoSendBefore) return;
-            if (SaveController.Loading || SaveData.Busy) return;
+            if (SaveController.Loading || SaveData.Busy)
+            {
+                if (scanFound != null) nextDigest = now; // restart the cut scan once the load is over
+                AbortScan();
+                return;
+            }
+            if (scanFound != null && !arrived)
+            {
+                ContinueDigest();
+                return;
+            }
             if (!arrived && now < nextDigest) return;
             nextDigest = now + DigestInterval;
-            SendDigest();
+            BeginDigest();
         }
         catch (Exception e)
         {
@@ -90,18 +120,40 @@ internal static partial class ContainerHost
         return arrived;
     }
 
-    private static void SendDigest()
+    private static void BeginDigest()
     {
         string scene = digestScene;
         if (scene == null) return;
-        List<ulong> peers = Session.PeersInArea(scene);
-        if (peers.Count == 0) return;
         digestEntries.Clear();
         relockKeys.Clear();
-        UnityEngine.Object[] found = UnityEngine.Object.FindObjectsByType(typeof(Storage), FindObjectsSortMode.None);
-        for (int i = 0; i < found.Length; i++)
+        scanFound = UnityEngine.Object.FindObjectsByType(typeof(Storage), FindObjectsSortMode.None);
+        scanAt = 0;
+        scanScene = scene;
+        scanStartedAt = Time.unscaledTime;
+        scanFrames = 0;
+        ContinueDigest();
+    }
+
+    private static void AbortScan()
+    {
+        scanFound = null;
+        scanAt = 0;
+        scanScene = null;
+    }
+
+    private static void ContinueDigest()
+    {
+        if (scanFound == null) return;
+        if (scanScene != digestScene)
         {
-            Storage storage = found[i] as Storage;
+            AbortScan();
+            return;
+        }
+        scanFrames++;
+        FrameBudget budget = new FrameBudget(ScanPerFrame, ScanMilliseconds);
+        while (scanAt < scanFound.Length && budget.Next())
+        {
+            Storage storage = scanFound[scanAt++] as Storage;
             if (storage == null) continue;
             string key = ContainerWire.KeyOf(storage);
             if (key == null) continue;
@@ -118,6 +170,18 @@ internal static partial class ContainerHost
             Refresh(storage);
             digestEntries.Add(key + ":" + ContainerWire.ContentHash(storage, key));
         }
+        if (scanAt < scanFound.Length) return;
+        int scanned = scanFound.Length;
+        AbortScan();
+        SendDigest(scanned);
+    }
+
+    private static void SendDigest(int scanned)
+    {
+        string scene = digestScene;
+        if (scene == null) return;
+        List<ulong> peers = Session.PeersInArea(scene);
+        if (peers.Count == 0) return;
         for (int i = 0; i < relockKeys.Count; i++)
         {
             string text = ContainerWire.Relock(scene, relockKeys[i]);
@@ -152,7 +216,20 @@ internal static partial class ContainerHost
             string text = ContainerWire.Digest(scene, digestPackets[i]);
             for (int p = 0; p < peers.Count; p++) Send(peers[p], text);
         }
-        if (CoopDebug.On("cont")) CoopDebug.Event("cont", "digest", digestEntries.Count + " containers in " + digestPackets.Count + " packets, " + peers.Count + " peers in " + scene);
+        if (CoopDebug.On("cont")) CoopDebug.Event("cont", "digest", digestEntries.Count + " containers in " + digestPackets.Count + " packets, " + peers.Count + " peers in " + scene
+            + string.Format(System.Globalization.CultureInfo.InvariantCulture, " (scanned {0} over {1} frames, {2:F2}s)", scanned, scanFrames, Time.unscaledTime - scanStartedAt));
+    }
+
+    private static void HookRepairs()
+    {
+        if (repairsHooked) return;
+        repairsHooked = true;
+        NetBlob.Finished += OnRepairFinished;
+    }
+
+    private static void OnRepairFinished(int id, bool ok)
+    {
+        repairs.Finish(id);
     }
 
     private static void SyncRequest(ulong from, ContainerMsg m)
@@ -169,9 +246,23 @@ internal static partial class ContainerHost
             if (PrisonLocal.IsCellStorage(storage)) return;
             if (storage._Lock != null && storage._Lock.Locked) return;
             if (StationState.StationOf(storage) != null) return;
+            HookRepairs();
+            repairs.Expire(Time.unscaledTime, RepairGiveUp);
+            if (!repairs.CanSend(from))
+            {
+                float at = Time.unscaledTime;
+                if (at - repairsFullAt >= SyncRefusedEvery)
+                {
+                    repairsFullAt = at;
+                    CoopLog.Log.Info("coop: container repairs for " + from + " wait, " + repairs.InFlight(from) + " are already on the way (room is kept for container opens)");
+                }
+                return;
+            }
             string json = ContainerWire.Capture(storage, m.Key);
             if (json == null) return;
-            if (NetBlob.Send(from, ContainerWire.ModId, ContainerWire.BlobNameOf(m.Key), ContainerWire.Bytes(json)) < 0)
+            int blob = NetBlob.Send(from, ContainerWire.ModId, ContainerWire.BlobNameOf(m.Key), ContainerWire.Bytes(json));
+            repairs.Add(from, blob, Time.unscaledTime);
+            if (blob < 0)
             {
                 float now = Time.unscaledTime;
                 if (now - syncRefusedAt >= SyncRefusedEvery)
@@ -195,13 +286,23 @@ internal static partial class ContainerGuest
     private const float SyncRetry = 60f;
     private const float SyncTimeout = 10f;
     private const float RequestRound = 5f;
+    private const float MarkSweepEvery = 1f;
     private const int MaxSync = 256;
     private const int MaxRequests = 8;
+    // Digest comparisons per frame (each refreshes slots and hashes one container).
+    private const int ComparesPerFrame = 6;
+    private const double CompareMilliseconds = 1.0;
+    private const int MaxQueuedCompares = 1024;
     private static readonly Dictionary<string, float> syncAt = new Dictionary<string, float>();
     private static readonly Dictionary<string, float> syncPending = new Dictionary<string, float>();
     private static readonly List<string> syncStale = new List<string>();
-    private static readonly Dictionary<string, Storage> digestIndex = new Dictionary<string, Storage>();
-    private static float digestIndexAt = -1f;
+    private static readonly DigestQueue compareQueue = new DigestQueue(MaxQueuedCompares);
+    private static string compareScene;
+    private static ulong compareAuthority;
+    private static int comparedRun;
+    private static int askedRun;
+    private static int droppedRun;
+    private static float marksSweptAt = -1f;
     private static float askedRoundAt = -1f;
     private static int askedRound;
 
@@ -213,23 +314,17 @@ internal static partial class ContainerGuest
             {
                 syncAt.Clear();
                 syncPending.Clear();
+                ClearCompares();
+                ContainerIndex.Invalidate();
                 return;
             }
+            CompareTick();
             if (syncPending.Count == 0 && syncAt.Count == 0) return;
             float now = Time.unscaledTime;
-            syncStale.Clear();
-            foreach (KeyValuePair<string, float> pair in syncPending)
-            {
-                if (now - pair.Value >= SyncTimeout) syncStale.Add(pair.Key);
-            }
-            for (int i = 0; i < syncStale.Count; i++) syncPending.Remove(syncStale[i]);
-            if (syncAt.Count <= MaxSync) return;
-            syncStale.Clear();
-            foreach (KeyValuePair<string, float> pair in syncAt)
-            {
-                if (now - pair.Value >= SyncRetry) syncStale.Add(pair.Key);
-            }
-            for (int i = 0; i < syncStale.Count; i++) syncAt.Remove(syncStale[i]);
+            if (now - marksSweptAt < MarkSweepEvery) return;
+            marksSweptAt = now;
+            SyncMarks.Expire(syncPending, now, SyncTimeout, syncStale);
+            SyncMarks.Expire(syncAt, now, SyncRetry, syncStale);
         }
         catch (Exception e)
         {
@@ -237,6 +332,7 @@ internal static partial class ContainerGuest
         }
     }
 
+    // A digest only queues its comparisons; CompareTick works through them a few per frame.
     private static void OnDigest(ContainerMsg m)
     {
         try
@@ -245,53 +341,70 @@ internal static partial class ContainerGuest
             if (m == null || m.Keys == null || m.Hashes == null) return;
             if (m.Scene != GameRefs.AreaId) return;
             if (SaveController.Loading || SaveData.Busy) return;
-            float now = Time.unscaledTime;
-            if (now - askedRoundAt >= RequestRound)
+            if (compareScene != m.Scene || compareAuthority != FreeRoam.Authority) ClearCompares();
+            compareScene = m.Scene;
+            compareAuthority = FreeRoam.Authority;
+            int count = Math.Min(m.Keys.Count, m.Hashes.Count);
+            for (int i = 0; i < count; i++)
             {
-                askedRoundAt = now;
-                askedRound = 0;
+                if (!compareQueue.Add(m.Keys[i], m.Hashes[i])) droppedRun++;
             }
-            if (digestIndexAt != now)
-            {
-                digestIndexAt = now;
-                digestIndex.Clear();
-                UnityEngine.Object[] found = UnityEngine.Object.FindObjectsByType(typeof(Storage), FindObjectsSortMode.None);
-                for (int i = 0; i < found.Length; i++)
-                {
-                    Storage storage = found[i] as Storage;
-                    if (storage == null) continue;
-                    string key = ContainerWire.KeyOf(storage);
-                    if (key != null && !digestIndex.ContainsKey(key)) digestIndex[key] = storage;
-                }
-            }
-            int asked = 0;
-            for (int i = 0; i < m.Keys.Count && askedRound < MaxRequests; i++)
-            {
-                string key = m.Keys[i];
-                string hash = m.Hashes[i];
-                if (key == null || hash == null || HeldHere(key)) continue;
-                Storage storage;
-                if (!digestIndex.TryGetValue(key, out storage) || storage == null) continue;
-                float sent;
-                if (syncAt.TryGetValue(key, out sent) && now - sent < SyncRetry) continue;
-                if (syncPending.ContainsKey(key)) continue;
-                if (syncAt.Count >= MaxSync) continue;
-                Refresh(storage);
-                if (ContainerWire.ContentHash(storage, key) == hash) continue;
-                int reqId = ++lastReqId;
-                if (!Session.Send(FreeRoam.Authority, ContainerWire.Channel, ContainerWire.ReqSync(reqId, GameRefs.AreaId, key), true)) continue;
-                syncAt[key] = now;
-                syncPending[key] = now;
-                asked++;
-                askedRound++;
-            }
-            if (asked > 0) CoopLog.Log.Info("coop: " + asked + " container states were asked for after the authority digest");
-            if (CoopDebug.On("cont")) CoopDebug.Event("cont", "digest", m.Keys.Count + " containers compared, " + asked + " asked for in " + m.Scene);
+            if (CoopDebug.On("cont")) CoopDebug.Event("cont", "digest", count + " containers queued for comparison in " + m.Scene + ", " + compareQueue.Count + " waiting");
         }
         catch (Exception e)
         {
             CoopLog.Once("ContainerGuest.OnDigest", e);
         }
+    }
+
+    private static void CompareTick()
+    {
+        if (compareQueue.Count == 0) return;
+        if (FreeRoam.IAmAuthority || !GuestSession.InHostWorld || GameRefs.AreaId != compareScene || FreeRoam.Authority != compareAuthority)
+        {
+            ClearCompares();
+            return;
+        }
+        if (SaveController.Loading || SaveData.Busy) return;
+        float now = Time.unscaledTime;
+        if (now - askedRoundAt >= RequestRound)
+        {
+            askedRoundAt = now;
+            askedRound = 0;
+        }
+        // Capped for this round: leave the queue for the next round (a newer digest refreshes its hashes).
+        if (askedRound >= MaxRequests) return;
+        FrameBudget budget = new FrameBudget(ComparesPerFrame, CompareMilliseconds);
+        string key, hash;
+        while (askedRound < MaxRequests && budget.Next() && compareQueue.TryTake(out key, out hash))
+        {
+            comparedRun++;
+            if (HeldHere(key)) continue;
+            float sent;
+            if (syncAt.TryGetValue(key, out sent) && now - sent < SyncRetry) continue;
+            if (syncPending.ContainsKey(key)) continue;
+            if (syncAt.Count >= MaxSync) continue;
+            Storage storage = ContainerIndex.Get(key, false);
+            if (storage == null) continue;
+            Refresh(storage);
+            if (ContainerWire.ContentHash(storage, key) == hash) continue;
+            int reqId = ++lastReqId;
+            if (!Session.Send(FreeRoam.Authority, ContainerWire.Channel, ContainerWire.ReqSync(reqId, compareScene, key), true)) continue;
+            syncAt[key] = now;
+            syncPending[key] = now;
+            askedRun++;
+            askedRound++;
+        }
+        if (compareQueue.Count > 0) return;
+        if (askedRun > 0 || droppedRun > 0)
+            CoopLog.Log.Info("coop: " + askedRun + " container states were asked for after the authority digest (" + comparedRun + " compared" + (droppedRun > 0 ? ", " + droppedRun + " dropped, queue full" : "") + ")");
+        comparedRun = askedRun = droppedRun = 0;
+    }
+
+    private static void ClearCompares()
+    {
+        compareQueue.Clear();
+        comparedRun = askedRun = droppedRun = 0;
     }
 
     private static void OnRelock(ContainerMsg m)
@@ -364,13 +477,6 @@ internal static partial class ContainerGuest
 
     private static Storage ResolveGuest(string key)
     {
-        if (key == null) return null;
-        UnityEngine.Object[] found = UnityEngine.Object.FindObjectsByType(typeof(Storage), FindObjectsSortMode.None);
-        for (int i = 0; i < found.Length; i++)
-        {
-            Storage storage = found[i] as Storage;
-            if (storage != null && ContainerWire.KeyOf(storage) == key) return storage;
-        }
-        return null;
+        return ContainerIndex.Get(key, true);
     }
 }
