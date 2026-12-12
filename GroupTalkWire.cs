@@ -40,10 +40,10 @@ internal static class GroupTalkWire
         return Join("GTREQ", N(id), Clean(npc, MaxNpc), Clean(title, MaxNpc));
     }
 
-    // An NPC started a quest talk on this player by itself (no vote happened): the host offers the others to watch.
-    public static string NpcLive(int id, string npc, string title)
+    // A fallback conversation needs a host-confirmed NPC lock for guest quest edits.
+    public static string NpcLive(int id, string npc, string title, bool recognized = true)
     {
-        return Join("GTLIVE", N(id), Clean(npc, MaxNpc), Clean(title, MaxNpc));
+        return Join(recognized ? "GTLIVE" : "GTWATCH", N(id), Clean(npc, MaxNpc), Clean(title, MaxNpc));
     }
 
     // The host offers a player to watch a talk that is already running.
@@ -117,6 +117,7 @@ internal static class GroupTalkWire
         switch (m.Kind)
         {
             case "GTREQ":
+            case "GTWATCH":
             case "GTLIVE":
                 if (f.Length != 4 || f[2].Length == 0) return false;
                 m.Npc = f[2];

@@ -245,15 +245,16 @@ internal static class GroupTalkClient
         }
         int id = m.Id;
         string who = Session.DisplayName(m.Starter);
-        GroupTalkPrompt.Show(id, m.Label + " started a quest talk with " + who + ".\nWatch the talk?", delegate (bool yes)
+        CoopLog.Log.Info("coop: group talk " + id + " watch invite for " + m.Label);
+        GroupTalkPrompt.Show(id, who + " is talking to " + m.Label + ".\nWatch the conversation?", delegate (bool yes)
         {
             ToHost(GroupTalkWire.Ans(id, yes));
             CoopLog.Log.Info("coop: group talk " + id + " invite answered " + (yes ? "yes" : "no"));
         });
     }
 
-    // An NPC (or a quest script) opened a quest talk without this player pressing interact, so nobody was asked.
-    // The talk is already running: it is captured from here and the host offers the others to watch it.
+    // Capture actual dialogue starts even when the quest scanner found no relay.
+    // Approved votes already have a live session and must not send a second invitation.
     public static void NpcStarted(InteractableTalk talk, string npc, string dialogue)
     {
         try
@@ -263,7 +264,7 @@ internal static class GroupTalkClient
             if (approvedNpc == npc && Time.unscaledTime < approvedUntil) return;
             if (GuestSession.InHostWorld && GuestSession.Following) return;
             string title;
-            if (!QuestTalkScan.IsQuestTalk(talk, out title, dialogue)) return;
+            bool recognized = QuestTalkScan.IsQuestTalk(talk, out title, dialogue);
             Live entry = new Live();
             entry.Id = ids.Next(1, 999999);
             entry.Npc = npc;
@@ -271,8 +272,9 @@ internal static class GroupTalkClient
             entry.Started = true;
             live = entry;
             string label = talk.TalkerName;
-            ToHost(GroupTalkWire.NpcLive(entry.Id, npc, string.IsNullOrEmpty(label) || label == "???" ? "someone" : label));
-            CoopLog.Log.Info("coop: group talk " + entry.Id + " started by the NPC on " + title + ", the others are offered to watch");
+            if (string.IsNullOrEmpty(label) || label == "???") label = "someone";
+            ToHost(GroupTalkWire.NpcLive(entry.Id, npc, label, recognized));
+            CoopLog.Log.Info("coop: group talk " + entry.Id + " opened on " + title + ", recognized quest relay " + recognized);
         }
         catch (Exception e)
         {

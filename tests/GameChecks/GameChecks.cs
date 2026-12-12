@@ -112,6 +112,16 @@ class GameChecks
             }
         }
     }
+    static void Clock()
+    {
+        Func<bool,bool,bool,float,bool> send = (load,world,ready,now) =>
+            (bool)Call("WorldSync","HostReady",load,world,ready,now,12f);
+        Check(!send(true,true,true,13f) && !send(false,false,true,13f) && !send(false,true,false,13f),"no loading, menu or disabled clock sent");
+        Check(!send(false,true,true,11.99f) && send(false,true,true,12f),"resume after host clock settles");
+        Check((bool)Call("WorldSync","KeepSample",17f,true),"long host load retains guest clock");
+        Check(!(bool)Call("WorldSync","KeepSample",17f,false),"stale sample released outside host world");
+        Check((float)Call("WorldSync","PredictionAge",17f)==5f && (float)Call("WorldSync","PredictionAge",1f)==1f,"guest prediction freezes during extended loads");
+    }
     static void Menus()
     {
         Func<char,bool> icons = c => "O-()9/".IndexOf(c)>=0;
@@ -143,7 +153,7 @@ class GameChecks
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

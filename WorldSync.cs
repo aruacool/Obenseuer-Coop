@@ -9,6 +9,10 @@ internal static class WorldSync
     public const float ClockInterval = 1f;
     public const float WeatherInterval = 5f;
     private const float StaleAfter = 5f;
+    private const float SettleSeconds = 2f;
+    private static TimeOfDayAzure hostClock;
+    private static float readyAt;
+    private static bool waitingForClock;
     private const float Hours = 24f;
     private const float Progression = 0.4f;
     private const float RestoreWeatherSeconds = 5f;
@@ -86,8 +90,16 @@ internal static class WorldSync
             float now = Time.unscaledTime;
             if (ownClock != null)
             {
-                if (!Session.IsInLobby || Session.IsHost || now - sampleAt > StaleAfter) End();
-                else Validate();
+                if (!Session.IsInLobby || Session.IsHost || !KeepSample(now-sampleAt,GuestSession.InHostWorld)) End();
+                else
+                {
+                    if (!waitingForClock && now-sampleAt > StaleAfter)
+                    {
+                        waitingForClock = true;
+                        CoopLog.Log.Info("guest clock held during host silence at " + shown.ToString("F3", Inv));
+                    }
+                    Validate();
+                }
             }
             if (WorldHooks.Timing)
             {
@@ -99,6 +111,7 @@ internal static class WorldSync
                 TimeSpeed.ApplyHostScale();
                 SendHost(now);
             }
+            else hostClock = null;
         }
         catch (Exception e)
         {
@@ -133,6 +146,9 @@ internal static class WorldSync
             }
             if (ownClock != null) Validate();
             if (ownClock == null && !Begin()) return;
+            if (waitingForClock || (haveSample && Mathf.Abs(WrapGap(sample.Timeline - sampleTimeline)) > 1f))
+                CoopLog.Log.Info(string.Format(Inv,"guest clock update {0:F3} to {1:F3} after {2:F2}s",sampleTimeline,sample.Timeline,Time.unscaledTime-sampleAt));
+            waitingForClock = false;
             sampleTimeline = sample.Timeline;
             sampleScale = sample.Scale;
             samplePaused = sample.Paused;
@@ -179,8 +195,10 @@ internal static class WorldSync
             hasShown = false;
             return;
         }
+        float age = Time.unscaledTime - sampleAt;
         float rate = samplePaused ? 0f : RatePerSecond(sampleScale);
-        float predicted = Wrap(sampleTimeline + rate * (Time.unscaledTime - sampleAt));
+        float predicted = Wrap(sampleTimeline + rate * PredictionAge(age));
+        if (age > StaleAfter) rate = 0f;
         if (!hasShown)
         {
             shown = predicted;
@@ -321,7 +339,8 @@ internal static class WorldSync
         if (sessionTime != null && sessionTime == current) return true;
         // This guest loaded another area. Follow the host on the new clock at once, from the host's last time, so
         // the area's saved time (often morning) does not show until the next sample comes in.
-        if (current != null && current.TimeController != null && !current.updateTimeDisabled && Time.unscaledTime - sampleAt <= StaleAfter)
+        bool usable = KeepSample(Time.unscaledTime-sampleAt,GuestSession.InHostWorld);
+        if (current != null && current.TimeController != null && !current.updateTimeDisabled && usable)
         {
             sessionTime = current;
             hasShown = false;
@@ -329,7 +348,7 @@ internal static class WorldSync
             CoopLog.Log.Info("guest clock session moved to the new area's clock");
             return true;
         }
-        if (Time.unscaledTime - sampleAt <= StaleAfter) return false;
+        if (usable) return false;
         ownClock = null;
         sessionTime = null;
         hasShown = false;
@@ -358,6 +377,7 @@ internal static class WorldSync
 
     private static void End()
     {
+        waitingForClock = haveSample = false;
         if (!Validate())
         {
             ownClock = null;
@@ -417,10 +437,44 @@ internal static class WorldSync
         return gap - Hours * Mathf.Floor((gap + Hours / 2f) / Hours);
     }
 
+    private static bool KeepSample(float age, bool inHostWorld)
+    {
+        return inHostWorld || age <= StaleAfter;
+    }
+
+    private static float PredictionAge(float age)
+    {
+        return Math.Max(0f, Math.Min(age, StaleAfter));
+    }
+
+    private static bool HostReady(bool loading, bool inWorld, bool clockReady, float now, float deadline)
+    {
+        return !loading && inWorld && clockReady && now >= deadline;
+    }
+
     private static void SendHost(float now)
     {
         TimeOfDayAzure time = TimeOfDayAzure.instance;
-        if (time == null || time.TimeController == null) return;
+        bool loading = SaveController.Loading;
+        bool inWorld = Session.LocalInWorld;
+        bool clockReady = time != null && time.TimeController != null && !time.updateTimeDisabled;
+        // A scene can expose its default morning clock before the save has been applied.
+        // Start the settling period on the first valid frame, even after a blocking load.
+        if (loading || !inWorld || !clockReady)
+        {
+            hostClock = null;
+            return;
+        }
+        if (hostClock != time)
+        {
+            hostClock = time;
+            readyAt = now + SettleSeconds;
+            haveSent = false;
+            weatherDue = true;
+            CoopLog.Log.Info("host clock settling after load at " + time.CurrentTimelineValue.ToString("F3", Inv));
+        }
+        if (!HostReady(loading,inWorld,clockReady,now,readyAt)) return;
+        if (!haveSent) CoopLog.Log.Info("host clock broadcasting at " + time.CurrentTimelineValue.ToString("F3", Inv));
         int year = time.GetYear();
         int month = time.GetMonth();
         int day = time.GetDay();

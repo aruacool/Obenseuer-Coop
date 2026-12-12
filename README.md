@@ -52,6 +52,7 @@ When the host leaves or closes the game, everyone else goes back to the main men
 | F7 | Leave the lobby |
 | T | Open chat (`/help` lists the commands) |
 | / | Open chat with a command started |
+| Y / N | Accept or decline a conversation invite. Same-area players can watch even when the game exposes no quest relay. |
 | F9 | Co-op players while paused. Choose Change look here or directly from the pause menu. |
 | F6 | Host only: ask everyone in other areas to come to you |
 | F7 / F8 | When the host travels somewhere: go with them / stay |

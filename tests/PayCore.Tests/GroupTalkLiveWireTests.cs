@@ -20,6 +20,11 @@ internal static class GroupTalkLiveWireTests
         Assert(m.Kind == "GTLIVE" && m.Id == 12 && m.Npc == "Tenement/Tatyana" && m.Title == "Tatyana", "the NPC-started talk changed");
         Assert(GroupTalkWire.TryParse(GroupTalkWire.Invite(12, 76561198043679121UL, "Tenement/Tatyana", "Tatyana"), out m), "a join invite did not parse");
         Assert(m.Kind == "GTJOIN" && m.Id == 12 && m.Starter == 76561198043679121UL && m.Npc == "Tenement/Tatyana" && m.Label == "Tatyana", "the join invite changed");
+        Assert(GroupTalkWire.TryParse(GroupTalkWire.NpcLive(20, "n-1", "Malone Petronis", false), out m)
+            && m.Kind == "GTWATCH" && m.Title == "Malone Petronis", "an unrecognized conversation lost its watch request");
+        Assert(GroupTalkWire.TryParse(GroupTalkWire.Invite(m.Id, 5, m.Npc, m.Title), out m)
+            && m.Id == 20 && m.Label == "Malone Petronis", "watch invite lost its NPC");
+        Assert(!GroupTalkWire.TryParse("GTWATCH|20||x", out m), "watch request without NPC accepted");
         Assert(!GroupTalkWire.TryParse("GTLIVE|12||x", out m), "an NPC-started talk without an NPC was accepted");
         Assert(!GroupTalkWire.TryParse("GTJOIN|12|abc|npc|x", out m), "a join invite with a broken starter was accepted");
     }

@@ -38,6 +38,7 @@ internal static class GroupTalkHost
                 case "GTREQ":
                     Request(from, m);
                     break;
+                case "GTWATCH":
                 case "GTLIVE":
                     NpcLive(from, m);
                     break;
@@ -151,12 +152,17 @@ internal static class GroupTalkHost
         Resolve();
     }
 
-    // An NPC started a quest talk on a player by itself, so nobody was asked first. The talk is running: the others
-    // on that map are offered to watch it from here on, and nobody has to agree for it to go on.
+    // Same-area players may watch an already running conversation without delaying the speaker.
     private static void NpcLive(ulong from, GroupTalkMsg m)
     {
         if (vote != null || (live != null && !live.IsEnded))
         {
+            To(from, GroupTalkWire.End(m.Id));
+            return;
+        }
+        if (m.Kind == "GTWATCH" && from != Session.Me && TalkHost.HeldBy(m.Npc) != from)
+        {
+            CoopLog.Log.Info("coop: ignored watch request without a matching NPC lock " + m.Id);
             To(from, GroupTalkWire.End(m.Id));
             return;
         }
@@ -172,7 +178,7 @@ internal static class GroupTalkHost
             invited.Add(members[i]);
             To(members[i], GroupTalkWire.Invite(m.Id, from, m.Npc, label));
         }
-        CoopLog.Log.Info("coop: group talk " + m.Id + ": " + label + " started a quest talk with " + Session.DisplayName(from) + ", " + invited.Count + " offered to watch");
+        CoopLog.Log.Info("coop: group talk " + m.Id + ": " + Session.DisplayName(from) + " is talking to " + label + ", " + invited.Count + " offered to watch");
     }
 
     private static void Resolve()

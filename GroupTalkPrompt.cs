@@ -65,7 +65,7 @@ internal static class GroupTalkPrompt
             GUI.Box(r, GUIContent.none, box);
             GUI.color = old;
             int left = Mathf.Max(0, Mathf.CeilToInt(deadline - Time.unscaledTime));
-            GUI.Label(new Rect(r.x + 20, r.y + 14, r.width - 40, 30), "Group quest talk (" + left + "s)", title);
+            GUI.Label(new Rect(r.x + 20, r.y + 14, r.width - 40, 30), "Group conversation (" + left + "s)", title);
             GUI.Label(new Rect(r.x + 20, r.y + 52, r.width - 40, 90), body, text);
             float y = r.y + r.height - ButtonHeight - 16;
             if (GUI.Button(new Rect(r.x + r.width / 2f - ButtonWidth - 10, y, ButtonWidth, ButtonHeight), "Join (Y)", button)) Answer(true);
