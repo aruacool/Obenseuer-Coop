@@ -25,6 +25,7 @@ internal static class Program
         Run("GroupTalkLiveWireTests", GroupTalkLiveWireTests.Run);
         Run("LightDamperTests", LightDamperTests.Run);
         Run("RelayAllowTests", RelayAllowTests.Run);
+        Run("ClockStepTests", ClockStepTests.Run);
         Run("Parse_Oc", Parse_Oc);
         Run("Parse_Rm", Parse_Rm);
         Run("Parse_SpacedName", Parse_SpacedName);

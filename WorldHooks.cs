@@ -25,6 +25,7 @@ internal static class WorldHooks
             Patch(harmony, typeof(WeatherManager), "OnLoadingGame", null, null, "WeatherLoadPostfix", null);
             Patch(harmony, typeof(TimeOfDayAzure), "OnSavingGame", null, "ClockSavePrefix", null, null);
             Patch(harmony, typeof(TimeOfDayAzure), "OnLoadingGamePrimary", null, null, "ClockLoadPostfix", null);
+            Patch(harmony, typeof(TimeOfDayAzure), "CalculateDeltaTime", Type.EmptyTypes, "DeltaPrefix", null, null);
             Patch(harmony, typeof(WaitingController), "Sleep", null, "SleepPrefix", null, null);
             Patch(harmony, typeof(WaitingController), "PassOut", null, "PassOutPrefix", null, null);
             Patch(harmony, typeof(WaitingController), "Wait", null, "WaitPrefix", null, null);
@@ -62,6 +63,12 @@ internal static class WorldHooks
     public static void ClockPostfix(AzureTimeController __instance)
     {
         WorldSync.OverrideClock(__instance);
+    }
+
+    // Every SecondsPassed subscriber (flashlight drain, needs, container respawn, plants, fuel) is fed from here.
+    public static bool DeltaPrefix(TimeOfDayAzure __instance, ref int ___prevTime)
+    {
+        return WorldSync.DeltaStep(__instance, ref ___prevTime);
     }
 
     public static bool RandomWeatherPrefix()

@@ -122,6 +122,72 @@ class GameChecks
         Check(!(bool)Call("WorldSync","KeepSample",17f,false),"stale sample released outside host world");
         Check((float)Call("WorldSync","PredictionAge",17f)==5f && (float)Call("WorldSync","PredictionAge",1f)==1f,"guest prediction freezes during extended loads");
     }
+    static int published;
+    static void OnSeconds(int seconds) { published += seconds; }
+    // Runs the installed game's own TimeOfDayAzure.CalculateDeltaTime, then the mod's prefix in front of it.
+    static int GameStep(object time, object ctl, int prev, int cur, bool guarded)
+    {
+        Set(ctl, "m_timeOfDay", (cur + 0.5f) / 3600f); // GetTimeline() returns m_timeOfDay
+        Set(time, "prevTime", prev);
+        published = 0;
+        bool run = true;
+        if (guarded)
+        {
+            object[] args = { time, prev };
+            run = (bool)mod.GetType("WorldSync").GetMethod("DeltaStep", All).Invoke(null, args);
+            Set(time, "prevTime", (int)args[1]);
+        }
+        if (run)
+        {
+            try { time.GetType().GetMethod("CalculateDeltaTime", All).Invoke(time, null); }
+            catch (TargetInvocationException e) { if (published == 0) Console.WriteLine("  step threw: " + e.GetBaseException().GetType().Name + " " + e.GetBaseException().Message + " " + e.GetBaseException().StackTrace); } // later minute/day bookkeeping needs Unity; SecondsPassed already ran
+        }
+        return published;
+    }
+    static void Elapsed()
+    {
+        Type azure = game.GetType("TimeOfDayAzure");
+        Check(azure.GetMethod("CalculateDeltaTime", All, null, Type.EmptyTypes, null) != null, "TimeOfDayAzure.CalculateDeltaTime() exists for the elapsed-time guard");
+        FieldInfo prevField = azure.GetField("prevTime", All);
+        Check(prevField != null && prevField.FieldType == typeof(int), "TimeOfDayAzure.prevTime is the int the guard injects");
+        object time = Blank(azure);
+        object ctl = Blank(azure.GetField("timeController", All).FieldType);
+        Set(time, "timeController", ctl);
+        Set(time, "currentTimeAndDay", Blank(game.GetType("TimeAndDay")));
+        azure.GetField("instance", All).SetValue(null, time);
+        FieldInfo seconds = azure.GetField("SecondsPassed", All);
+        seconds.SetValue(null, Delegate.CreateDelegate(seconds.FieldType, typeof(GameChecks).GetMethod("OnSeconds", All)));
+
+        // The bug, reproduced on the game's own code: one second back is published as a whole day.
+        Check(GameStep(time, ctl, 36005, 36004, false) == 86399, "unguarded game publishes 86399 s for one second back");
+        Check(GameStep(time, ctl, 8 * 3600, 20 * 3600, false) == 12 * 3600, "unguarded game publishes a 12 h re-seed jump");
+
+        Type sync = mod.GetType("WorldSync");
+        sync.GetField("ownClock", All).SetValue(null, Blank(game.GetType("TimeAndDay")));
+        sync.GetField("sessionTime", All).SetValue(null, time);
+        try
+        {
+            Check(GameStep(time, ctl, 36005, 36004, true) == 0 && (int)prevField.GetValue(time) == 36005, "guarded: one second back publishes nothing and holds prevTime");
+            Check(GameStep(time, ctl, 36005, 36007, true) == 2, "guarded: after a hold only the new seconds count");
+            Check(GameStep(time, ctl, 36000, 36001, true) == 1, "guarded: ordinary progression still counts");
+            Check(GameStep(time, ctl, 86399, 2, true) == 3, "guarded: a real midnight counts 3 s");
+            Check(GameStep(time, ctl, 36000, 36000 + 3 * 3600, true) == 3 * 3600, "guarded: accelerated time (sleep/wait) still counts");
+            Check(GameStep(time, ctl, 40000, 30000, true) == 0 && (int)prevField.GetValue(time) == 30000, "guarded: a large correction back rebases without publishing");
+            sync.GetField("reseedFor", All).SetValue(null, time);
+            Check(GameStep(time, ctl, 8 * 3600, 20 * 3600, true) == 0 && (int)prevField.GetValue(time) == 20 * 3600, "guarded: a re-seed jump publishes nothing");
+            Check(GameStep(time, ctl, 20 * 3600, 20 * 3600 + 5, true) == 5, "guarded: counting resumes after a re-seed");
+            sync.GetField("sessionTime", All).SetValue(null, null);
+            Check(GameStep(time, ctl, 36005, 36004, true) == 86399, "guard is inactive when this guest is not following that clock (host, solo)");
+        }
+        finally
+        {
+            sync.GetField("ownClock", All).SetValue(null, null);
+            sync.GetField("sessionTime", All).SetValue(null, null);
+            sync.GetField("reseedFor", All).SetValue(null, null);
+            seconds.SetValue(null, null);
+            azure.GetField("instance", All).SetValue(null, null);
+        }
+    }
     static void Menus()
     {
         Check((string)Call("GroupTalkPrompt","Clean","Malone\nPetronis")=="Malone Petronis","invite names stay on one line");
@@ -155,7 +221,7 @@ class GameChecks
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

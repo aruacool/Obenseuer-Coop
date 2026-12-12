@@ -39,5 +39,6 @@
     <Compile Include="../../BodyChoices.cs" />
     <Compile Include="../../PlantWire.cs" />
     <Compile Include="../../MachineWire.cs" />
+    <Compile Include="../../ClockStep.cs" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using HarmonyLib;
 using PixelCrushers.DialogueSystem;
 using UnityEngine;
 using UnityEngine.AzureSky;
@@ -51,6 +52,18 @@ internal static class WorldSync
     private static float nextWeather;
     private static bool weatherDue;
     private static float lastTransition;
+    // Elapsed-time accounting (ClockStep): the clock whose next CalculateDeltaTime must not publish its jump.
+    private static TimeOfDayAzure reseedFor;
+    private const float HeldLogSeconds = 60f;
+    private const float SnapLogSeconds = 10f;
+    private static int heldCount;
+    private static int heldMax;
+    private static long heldWould;
+    private static float heldSince = -1f;
+    private static float nextSnapLog;
+    private static int snapsQuiet;
+    private static AccessTools.FieldRef<TimeOfDayAzure, int> prevTimeRef;
+    private static bool prevTimeLookedUp;
 
     internal struct ClockSample
     {
@@ -101,6 +114,7 @@ internal static class WorldSync
                     Validate();
                 }
             }
+            LogHeld(now);
             if (WorldHooks.Timing)
             {
                 BedVote.Tick(now);
@@ -201,14 +215,20 @@ internal static class WorldSync
         if (age > StaleAfter) rate = 0f;
         if (!hasShown)
         {
+            // A new clock (first sample, another area, after a load) takes the host's time at once. Nobody lived
+            // through that jump, so its next CalculateDeltaTime must not publish it to the game's timers.
+            CoopLog.Log.Info(string.Format(Inv, "guest clock seeded at {0:F4} from {1:F4} (sample age {2:F2}s, speed {3:F2}{4}, frame {5})",
+                predicted, controller.GetTimeline(), age, sampleScale, samplePaused ? ", paused" : "", Time.frameCount));
             shown = predicted;
             hasShown = true;
+            reseedFor = time;
         }
         else
         {
             float gap = WrapGap(predicted - shown);
             if (Mathf.Abs(gap) > SnapMinutes / 60f)
             {
+                LogSnap(gap, predicted, age);
                 shown = predicted;
             }
             else
@@ -394,6 +414,8 @@ internal static class WorldSync
         WeatherManager manager = WeatherManager.instance;
         if (time.TimeController == null) return;
         time.SetTimeline(own.GetTimeLine());
+        // Going back to the guest's own clock is not elapsed time either: let the game start counting afresh.
+        ResetDeltaBase(time);
         time.SetDate(own.year, own.month, own.day);
         time.dayCounter = own.currentDay;
         SetLuaDay(own.currentDay);
@@ -402,6 +424,100 @@ internal static class WorldSync
             manager.SetWeather(weather, true, RestoreWeatherSeconds);
         }
         CoopLog.Log.Info("guest clock session ended; local clock and weather restored");
+    }
+
+    // Prefix of TimeOfDayAzure.CalculateDeltaTime. Returns false to skip the game's own step (see ClockStep).
+    public static bool DeltaStep(TimeOfDayAzure time, ref int prevTime)
+    {
+        int prev, cur;
+        bool reseed;
+        ClockStep.Kind kind;
+        try
+        {
+            if (ownClock == null || time == null || time != sessionTime || time.TimeController == null) return true;
+            cur = (int)Mathf.Floor(time.TimeController.GetTimeline() * 3600f);
+            reseed = reseedFor == time;
+            if (reseed) reseedFor = null;
+            prev = prevTime;
+            kind = ClockStep.Decide(prev, cur, reseed);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("WorldSync.DeltaStep", e);
+            return true;
+        }
+        if (kind == ClockStep.Kind.Run) return true;
+        if (kind == ClockStep.Kind.Rebase) prevTime = cur;
+        // The decision above stands even if logging fails.
+        try
+        {
+            NoteStep(time, kind, reseed, prev, cur);
+        }
+        catch (Exception e)
+        {
+            try { CoopLog.Once("WorldSync.NoteStep", e); } catch { }
+        }
+        return false;
+    }
+
+    private static void NoteStep(TimeOfDayAzure time, ClockStep.Kind kind, bool reseed, int prev, int cur)
+    {
+        int gap = ClockStep.Gap(prev, cur);
+        int would = ClockStep.GameDelta(prev, cur);
+        if (reseed || Math.Abs(gap) >= ClockStep.LogSeconds)
+        {
+            CoopLog.Log.Info(string.Format(Inv,
+                "guest clock step {0}: game seconds {1} -> {2} (gap {3}s; the game would have published {4}s to its timers) shown {5:F4} sample {6:F4} age {7:F2}s speed {8:F2}{9}{10} date {11}-{12}-{13} day {14} frame {15}",
+                reseed ? "re-seed" : kind == ClockStep.Kind.Hold ? "held" : "rebased", prev, cur, gap, would, shown, sampleTimeline,
+                Time.unscaledTime - sampleAt, sampleScale, samplePaused ? " paused" : "", SaveController.Loading ? " loading" : "",
+                time.GetYear(), time.GetMonth(), time.GetDay(), time.dayCounter, Time.frameCount));
+            return;
+        }
+        if (heldCount == 0) heldSince = Time.unscaledTime;
+        heldCount++;
+        heldMax = Math.Max(heldMax, -gap);
+        heldWould += would;
+    }
+
+    private static void LogHeld(float now)
+    {
+        if (heldCount == 0 || now - heldSince < HeldLogSeconds) return;
+        CoopLog.Log.Info(string.Format(Inv, "guest clock: {0} small correction(s) back held in the last {1:F0}s (largest {2} game s); unguarded the game would have published {3}s",
+            heldCount, now - heldSince, heldMax, heldWould));
+        heldCount = heldMax = 0;
+        heldWould = 0;
+    }
+
+    private static void LogSnap(float gap, float predicted, float age)
+    {
+        float now = Time.unscaledTime;
+        if (now < nextSnapLog)
+        {
+            snapsQuiet++;
+            return;
+        }
+        nextSnapLog = now + SnapLogSeconds;
+        CoopLog.Log.Info(string.Format(Inv, "guest clock snapped {0:+0.000;-0.000}h from {1:F4} to {2:F4} (sample age {3:F2}s, speed {4:F2}{5}{6}, frame {7}){8}",
+            gap, shown, predicted, age, sampleScale, samplePaused ? ", paused" : "", SaveController.Loading ? ", loading" : "", Time.frameCount,
+            snapsQuiet > 0 ? " (+" + snapsQuiet + " more not logged)" : ""));
+        snapsQuiet = 0;
+    }
+
+    private static void ResetDeltaBase(TimeOfDayAzure time)
+    {
+        try
+        {
+            if (!prevTimeLookedUp)
+            {
+                prevTimeLookedUp = true;
+                prevTimeRef = AccessTools.FieldRefAccess<TimeOfDayAzure, int>("prevTime");
+            }
+            if (prevTimeRef != null) prevTimeRef(time) = 0; // the game's own "first sample" state
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("WorldSync.ResetDeltaBase", e);
+        }
     }
 
     private static void SetLuaDay(int day)
