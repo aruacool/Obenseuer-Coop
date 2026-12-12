@@ -49,8 +49,34 @@ internal static partial class Solo
         get { return Session.IsInLobby && Session.Peers.Count > 0 && Session.LocalInWorld; }
     }
 
+    private static bool passingOut;
+    private static bool passedOutSleep;
+    private static float sleepFor = SleepSeconds;
+
+    // A player in bed or passed out with other players in the world: the time share applies (RestRule).
+    private static bool Coop
+    {
+        get { return Session.IsInLobby && (Session.IsGuest || !BedVote.NoRemotePlayers); }
+    }
+
+    public static bool PassedOut
+    {
+        get { return passedOutSleep; }
+    }
+
+    public static bool Arrested
+    {
+        get { return passoutAt >= 0f && arrest; }
+    }
+
+    public static void PassingOut()
+    {
+        passingOut = true;
+    }
+
     public static void PassOutPostfix()
     {
+        passingOut = false;
         WaitingController w = WaitingController.instance;
         if (!Session.IsInLobby || w == null || (!w.IsSleeping && !w.IsWaiting)) return;
         passoutAt = Time.realtimeSinceStartup;
@@ -58,8 +84,10 @@ internal static partial class Solo
         CoopLog.Log.Info("coop: " + (arrest ? "arrested" : "passed out") + ", only this player is affected; the shared clock keeps its speed");
     }
 
+    // Only a fallback now: TimeSpeed.Requested decides the speed when its hook is in (the co-op time share).
     public static void SpeedPrefix(ref float newValue)
     {
+        if (WorldHooks.Timing) return;
         if (newValue <= 1f || !Session.IsInLobby) return;
         newValue = 1f;
     }
@@ -72,15 +100,34 @@ internal static partial class Solo
 
     public static void SleepPostfix(WaitingController __instance)
     {
+        bool passing = passingOut;
+        passingOut = false;
         if (!Session.IsInLobby || __instance == null || !__instance.IsSleeping) return;
-        sleepAt = Time.realtimeSinceStartup;
-        CoopLog.Log.Info("coop: sleeping on the real clock, waking in " + SleepSeconds + " s with the rest applied");
+        if (!WorldHooks.Timing)
+        {
+            sleepAt = Time.realtimeSinceStartup;
+            sleepFor = SleepSeconds;
+            CoopLog.Log.Info("coop: sleeping on the real clock, waking in " + SleepSeconds + " s with the rest applied");
+            return;
+        }
+        if (!Coop) return;
+        if (passing)
+        {
+            passedOutSleep = true;
+            sleepAt = Time.realtimeSinceStartup;
+            sleepFor = RestRule.PassOutSeconds;
+            Session.SetNotice("You passed out. You come to in " + (int)RestRule.PassOutSeconds + " s; time does not skip for the others.");
+            CoopLog.Log.Info("coop: passed out, down for " + RestRule.PassOutSeconds + " s on the real clock, then woken rested; the shared clock is not sped up");
+            return;
+        }
+        CoopLog.Log.Info("coop: in bed, time runs faster only once every player sleeps or waits");
     }
 
     private static void FinishSleep(WaitingController w)
     {
         sleepAt = -1f;
         passoutAt = -1f;
+        passedOutSleep = false;
         try
         {
             int seconds = MaxSleep;
@@ -103,12 +150,23 @@ internal static partial class Solo
         if (w.IsSleeping) w.Wakeup(false, false);
     }
 
+    // The shared night is over (someone got up or woke): this player wakes with the rest of a full sleep applied.
     public static void WakeNow()
     {
         WaitingController w = WaitingController.instance;
-        if (w == null || !w.IsSleeping) return;
-        if (sleepAt >= 0f) FinishSleep(w);
-        else w.Wakeup(false, false);
+        if (w == null) return;
+        if (w.IsSleeping) FinishSleep(w);
+        else if (w.IsWaiting) w.Wakeup(false, false);
+    }
+
+    // The player chose to get up: no rest is added.
+    public static void GetUp()
+    {
+        WaitingController w = WaitingController.instance;
+        if (w == null || (!w.IsSleeping && !w.IsWaiting)) return;
+        sleepAt = -1f;
+        passedOutSleep = false;
+        w.Wakeup(false, false);
     }
 
     private const float WaitSeconds = 15f;
@@ -387,12 +445,20 @@ internal static partial class Solo
                     w.Wakeup(false, false);
                 }
             }
-            WaitTick(now);
+            if (!WorldHooks.Timing) WaitTick(now);
             if (sleepAt >= 0f)
             {
                 WaitingController sw = WaitingController.instance;
-                if (sw == null || !sw.IsSleeping) sleepAt = -1f;
-                else if (now - sleepAt > SleepSeconds) FinishSleep(sw);
+                if (sw == null || !sw.IsSleeping)
+                {
+                    sleepAt = -1f;
+                    passedOutSleep = false;
+                }
+                else if (now - sleepAt > sleepFor)
+                {
+                    if (passedOutSleep) CoopLog.Log.Info("coop: coming to after the passout");
+                    FinishSleep(sw);
+                }
             }
             if (deadAt >= 0f) DeathTick(now);
             DeathHomeTick(now);
@@ -406,6 +472,9 @@ internal static partial class Solo
     public static void Reset()
     {
         passoutAt = -1f;
+        sleepAt = -1f;
+        passingOut = false;
+        passedOutSleep = false;
         deadAt = -1f;
         DeathHomeClear();
     }

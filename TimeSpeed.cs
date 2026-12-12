@@ -25,6 +25,10 @@ internal static class TimeSpeed
     private static float localWant = Normal;
     private static float sleepWant = Normal;
     private static float guestMax = Normal;
+    private static float guestRestMax = Normal;
+    private static bool skipping;
+    private const string Resting = "resting";
+    private const string RestText = "Everyone is resting, time is passing faster";
     private static float notifiedLocal = Normal;
     private static bool sentLive;
     private static float sentFactor = Normal;
@@ -40,7 +44,15 @@ internal static class TimeSpeed
         public float SeenAt;
     }
 
-    public static void OnSpeedSet(float value)
+    public static bool Applying
+    {
+        get { return applying; }
+    }
+
+    // Prefix of TimeOfDayAzure.SetSpeedFactor: every speed change of the game (sleep, Wait, crafting, prison) comes
+    // through here. What the game asked for is recorded; in a lobby a speed-up is then held at what the time share
+    // allows (RestRule), and ApplyHostScale raises it once every player rests.
+    public static void Requested(ref float value)
     {
         try
         {
@@ -49,25 +61,32 @@ internal static class TimeSpeed
             bool sleeping = controller != null && controller.IsSleeping;
             if (sleeping) sleepWant = value;
             else localWant = value;
+            if (!Session.IsInLobby) return;
             if (Session.IsGuest)
             {
                 if (sleeping || value <= Normal) StopGuest();
                 else StartGuest(value, Reason(controller));
+                if (value > Normal) value = Normal;
                 return;
             }
-            if (!Session.IsHost || sleeping || value <= Normal)
-            {
-                notifiedLocal = Normal;
-                ApplyHostScale();
-                return;
-            }
-            if (value > notifiedLocal) HostRise(value, Reason(controller));
-            ApplyHostScale();
+            if (!Session.IsHost) return;
+            if (sleeping || value <= Normal) notifiedLocal = Normal;
+            else if (BedVote.NoRemotePlayers && value > notifiedLocal) HostRise(value, Reason(controller));
+            if (value > Normal) value = HostWantNow(value);
         }
         catch (Exception e)
         {
-            CoopLog.Once("TimeSpeed.OnSpeedSet", e);
+            CoopLog.Once("TimeSpeed.Requested", e);
+            if (Session.IsInLobby && value > Normal) value = Normal;
         }
+    }
+
+    private static float HostWantNow(float asked)
+    {
+        TimeOfDayAzure time = TimeOfDayAzure.instance;
+        if (time == null || time.TimeController == null) return Normal;
+        if (BedVote.NoRemotePlayers) return asked;
+        return ComputeWant(time);
     }
 
     public static void Handle(ulong sender, string text)
@@ -133,18 +152,12 @@ internal static class TimeSpeed
                 }
             }
             float baseWant = BaseWant();
-            float want;
-            if (BedVote.NoRemotePlayers)
-            {
-                want = baseWant;
-            }
-            else
-            {
-                want = baseWant;
-                if (sleeping) want = BedVote.AllInBed ? Mathf.Max(localWant, sleepWant) : Normal;
-                if (guestMax > want) want = guestMax;
-            }
-            if (want < 0f) want = Normal;
+            float want = ComputeWant(time);
+            bool coop = !BedVote.NoRemotePlayers;
+            bool skippingNow = coop && want > Normal;
+            if (RestRule.NightOver(skipping, BedVote.AllInBed) && coop) BedVote.EndNight();
+            if (skippingNow && !skipping) SkipNotice();
+            skipping = skippingNow;
             overridden = !Mathf.Approximately(want, baseWant);
             if (Mathf.Approximately(time.timeSpeedOverrideFactor, want)) return;
             Apply(time, want);
@@ -202,6 +215,8 @@ internal static class TimeSpeed
         localWant = Normal;
         sleepWant = Normal;
         guestMax = Normal;
+        guestRestMax = Normal;
+        skipping = false;
         notifiedLocal = Normal;
         bound = null;
         sentLive = false;
@@ -220,6 +235,8 @@ internal static class TimeSpeed
             gone.Clear();
             seeded = false;
             guestMax = Normal;
+            guestRestMax = Normal;
+            skipping = false;
             bound = null;
             sentLive = false;
             sentFactor = Normal;
@@ -255,8 +272,7 @@ internal static class TimeSpeed
         requests[sender] = request;
         Recompute();
         if (!fresh) return;
-        CoopLog.Log.Info("speed " + Session.DisplayName(sender) + " requests " + factor.ToString("F2", Inv) + " (" + reason + ")");
-        FastNotice(sender, reason);
+        CoopLog.Log.Info("speed " + Session.DisplayName(sender) + " requests " + factor.ToString("F2", Inv) + " (" + reason + "), counted only while everyone rests");
     }
 
     private static void ReadFast(string text)
@@ -266,6 +282,11 @@ internal static class TimeSpeed
         ulong cause;
         if (!ulong.TryParse(parts[1], NumberStyles.Integer, Inv, out cause)) return;
         if (cause == Session.Me || parts[2].Length > MaxName) return;
+        if (parts[3] == Resting)
+        {
+            CoopNotice.Show("fast|rest", RestText, NoticeInterval);
+            return;
+        }
         string reason = parts[3] == Waiting ? Waiting : Crafting;
         CoopNotice.Show("fast|" + cause.ToString(Inv) + "|" + reason, FasterText(CleanName(parts[2]), reason), NoticeInterval);
     }
@@ -325,18 +346,14 @@ internal static class TimeSpeed
     private static void Recompute()
     {
         float max = Normal;
+        float rest = Normal;
         foreach (Request request in requests.Values)
         {
             if (request.Factor > max) max = request.Factor;
+            if (request.Reason == Waiting && request.Factor > rest) rest = request.Factor;
         }
         guestMax = max;
-    }
-
-    private static void FastNotice(ulong cause, string reason)
-    {
-        string name = Session.DisplayName(cause);
-        CoopNotice.Show("fast|" + cause.ToString(Inv) + "|" + reason, FasterText(name, reason), NoticeInterval);
-        Session.SendAll(Channel, "FAST|" + cause.ToString(Inv) + "|" + CleanName(name) + "|" + reason, true);
+        guestRestMax = rest;
     }
 
     private static void HostRise(float value, string reason)
@@ -355,6 +372,23 @@ internal static class TimeSpeed
         if (Mathf.Approximately(time.timeSpeedOverrideFactor, want)) return;
         Apply(time, want);
         CoopLog.Log.Info("speed shared scale released, local scale " + want.ToString("F2", Inv));
+    }
+
+    private static float ComputeWant(TimeOfDayAzure time)
+    {
+        WaitingController controller = WaitingController.instance;
+        bool sleeping = controller != null && controller.IsSleeping;
+        bool waiting = controller != null && controller.IsWaiting && !sleeping;
+        float hostRest = sleeping ? sleepWant : waiting ? localWant : Normal;
+        float want = RestRule.Want(!BedVote.NoRemotePlayers, BaseWant(), BedVote.AllInBed, BedVote.LocalResting, hostRest, guestRestMax);
+        return want < 0f ? Normal : want;
+    }
+
+    private static void SkipNotice()
+    {
+        CoopNotice.Show("fast|rest", RestText, NoticeInterval);
+        Session.SendAll(Channel, "FAST|" + Session.Me.ToString(Inv) + "|everyone|" + Resting, true);
+        CoopLog.Log.Info("speed everyone is resting, the shared clock runs faster");
     }
 
     private static float BaseWant()

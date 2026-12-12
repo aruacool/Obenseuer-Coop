@@ -43,12 +43,22 @@ internal static class BedVote
         get { return noRemotes; }
     }
 
+    // This player counts as resting: in a bed (asleep or about to be) or using Wait. A passout does not count.
+    public static bool LocalResting
+    {
+        get { return inBed || (sleeping && !Solo.PassedOut); }
+    }
+
+    private static bool restingByWait;
+
     public static void Tick(float now)
     {
         try
         {
             if (!WorldHooks.Timing) return;
             if (!Session.IsInLobby) return;
+            TrackWait();
+            GetUpKey();
             if (Session.IsHost) HostTick(now);
             else GuestTick(now);
             WaitNotice();
@@ -132,6 +142,7 @@ internal static class BedVote
         inBed = false;
         sleeping = false;
         voluntary = false;
+        restingByWait = false;
         noRemotes = true;
         castDirty = true;
         sentCast = "";
@@ -150,6 +161,7 @@ internal static class BedVote
             inBed = false;
             sleeping = false;
             voluntary = false;
+            restingByWait = false;
             beds.Clear();
             castDirty = true;
             if (Session.IsGuest && Session.HostId != 0) Session.Send(Session.HostId, Channel, Off, true);
@@ -172,7 +184,7 @@ internal static class BedVote
         if (Session.LocalInWorld)
         {
             total = 1;
-            if (inBed || sleepingLocal) count++;
+            if (inBed || (sleepingLocal && !Solo.PassedOut)) count++;
             else missing.Add(Session.DisplayName(Session.Me));
         }
         foreach (PresenceRecord record in Session.Remotes())
@@ -204,10 +216,48 @@ internal static class BedVote
         Session.Send(Session.HostId, Channel, On, true);
     }
 
+    // Using Wait counts like lying in bed for the time share.
+    private static void TrackWait()
+    {
+        WaitingController controller = WaitingController.instance;
+        bool waiting = controller != null && controller.IsWaiting && !controller.IsSleeping && !Solo.Arrested;
+        if (waiting && !restingByWait)
+        {
+            restingByWait = true;
+            EnterBed();
+        }
+        else if (!waiting && restingByWait)
+        {
+            restingByWait = false;
+            if (!sleeping) LeaveBed();
+        }
+    }
+
+    // A resting player who is waiting for the others can get up with F8.
+    private static void GetUpKey()
+    {
+        if (!inBed && !(sleeping && !Solo.PassedOut)) return;
+        if (!Input.GetKeyDown(KeyCode.F8)) return;
+        if (Death.instance != null && Death.instance.dead) return;
+        if (FreeRoam.VoteScene != null) return;
+        CoopLog.Log.Info("bed the local player got up with F8");
+        Solo.GetUp();
+        LeaveBed();
+    }
+
+    // The host's side: someone stopped resting while time ran faster, so the night is over for everyone.
+    public static void EndNight()
+    {
+        CoopLog.Log.Info("bed someone got up during the shared rest, the night ends for everyone");
+        Session.SendAll(Channel, Wake, true);
+        WaitingController controller = WaitingController.instance;
+        if (controller != null && (controller.IsSleeping || controller.IsWaiting)) Solo.WakeNow();
+    }
+
     private static void WaitNotice()
     {
         if (!inBed || shownTotal < 1 || shownInBed >= shownTotal) return;
-        string text = shownMissing.Length > 0 ? "Waiting for " + shownMissing : "Waiting for the other players";
+        string text = (shownMissing.Length > 0 ? "Waiting for " + shownMissing : "Waiting for the other players") + " to sleep or wait. F8 gets you up.";
         CoopNotice.Show("bed|" + shownInBed.ToString(Inv) + "|" + shownTotal.ToString(Inv), text, WaitNoticeInterval);
     }
 
@@ -250,8 +300,9 @@ internal static class BedVote
     private static void GuestWake()
     {
         WaitingController controller = WaitingController.instance;
-        if (controller == null || !controller.IsSleeping) return;
-        CoopLog.Log.Info("bed the host woke, ending the local sleep");
+        if (controller == null || (!controller.IsSleeping && !controller.IsWaiting)) return;
+        if (Solo.PassedOut) return;
+        CoopLog.Log.Info("bed the shared rest is over, ending the local " + (controller.IsSleeping ? "sleep" : "wait"));
         Solo.WakeNow();
     }
 

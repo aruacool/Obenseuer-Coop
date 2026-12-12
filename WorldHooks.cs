@@ -47,7 +47,7 @@ internal static class WorldHooks
         {
             Patch(harmony, typeof(WaitingController), "StartSleep", new[] { typeof(float), typeof(bool), typeof(SleepEvent[]), typeof(bool), typeof(float) }, null, "SleepStartPostfix", null);
             Patch(harmony, typeof(WaitingController), "Wakeup", new[] { typeof(bool), typeof(bool) }, "WakeupPrefix", "WakeupPostfix", null);
-            Patch(harmony, typeof(TimeOfDayAzure), "SetSpeedFactor", new[] { typeof(float) }, null, "SpeedFactorPostfix", null);
+            Patch(harmony, typeof(TimeOfDayAzure), "SetSpeedFactor", new[] { typeof(float) }, "SpeedFactorPrefix", null, null);
             Patch(harmony, typeof(Sleep), "Use", Type.EmptyTypes, null, "BedUsePostfix", null);
             Patch(harmony, typeof(Sleep), "Wakeup", Type.EmptyTypes, null, "BedWakePostfix", null);
             Patch(harmony, typeof(WaitingUI), "CloseTimeSetUI", Type.EmptyTypes, null, "CloseTimeSetPostfix", null);
@@ -120,6 +120,7 @@ internal static class WorldHooks
 
     public static bool PassOutPrefix()
     {
+        Solo.PassingOut();
         return true;
     }
 
@@ -128,9 +129,9 @@ internal static class WorldHooks
         return true;
     }
 
-    public static void SpeedFactorPostfix(float newValue)
+    public static void SpeedFactorPrefix(ref float newValue)
     {
-        TimeSpeed.OnSpeedSet(newValue);
+        TimeSpeed.Requested(ref newValue);
     }
 
     public static void SleepStartPostfix()

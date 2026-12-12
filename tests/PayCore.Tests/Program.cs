@@ -27,6 +27,7 @@ internal static class Program
         Run("RelayAllowTests", RelayAllowTests.Run);
         Run("ClockStepTests", ClockStepTests.Run);
         Run("LeaveConfirmTests", LeaveConfirmTests.Run);
+        Run("RestRuleTests", RestRuleTests.Run);
         Run("ContainerBudgetTests", ContainerBudgetTests.Run);
         Run("Parse_Oc", Parse_Oc);
         Run("Parse_Rm", Parse_Rm);
