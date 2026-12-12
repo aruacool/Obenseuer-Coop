@@ -22,7 +22,7 @@ internal static partial class MainMenuButton
     private const int LoadCall = 1;
     private const string HostHint = "Invite friends, then Load world.";
     private const string GuestHint = "You play in the host's world. Join when the host is in game.";
-    private const string OfflineHint = "Host a lobby, press Load world to play your own save, or accept a Steam invite.";
+    private const string OfflineHint = "Host and load a save, or accept a Steam invite.";
     private const string PendingHint = "Steam is setting up the lobby. This can take a few seconds.";
     private const string LoadWorldFailed = "The main menu is not open, so the load game menu cannot open.";
     private const string OverlayOff = "The Steam overlay is off. Friends can still join from your name in their Steam friends list.";
@@ -221,7 +221,14 @@ internal static partial class MainMenuButton
         if (template == null) return;
         Canvas canvas = template.GetComponentInParent<Canvas>();
         if (canvas == null) return;
-        lobbyRoot = (RectTransform)canvas.rootCanvas.transform;
+        // The menu camera can pan and crop the original canvas. Use screen pixels
+        // for the modal while retaining the game buttons and EventSystem.
+        GameObject root = new GameObject("Mod:Lobby canvas", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, template.gameObject.scene);
+        Canvas overlay = root.GetComponent<Canvas>();
+        overlay.renderMode = RenderMode.ScreenSpaceOverlay;
+        overlay.sortingOrder = 30000;
+        lobbyRoot = (RectTransform)root.transform;
         panel = new GameObject("Mod:Multiplayer panel", typeof(RectTransform), typeof(Image));
         panel.transform.SetParent(lobbyRoot, false);
         panel.GetComponent<Image>().color = new Color(.075f, .085f, .08f, .98f);
@@ -272,6 +279,7 @@ internal static partial class MainMenuButton
         StripLocalization(copy);
         TMP_Text text = copy.GetComponent<TMP_Text>();
         text.richText = false;
+        text.fontStyle &= ~FontStyles.Underline;
         text.text = label;
         text.alignment = TextAlignmentOptions.Left;
         text.raycastTarget = false;
@@ -298,14 +306,19 @@ internal static partial class MainMenuButton
 
     private static void FitPanel()
     {
-        Rect bounds = lobbyRoot.rect;
+        Rect bounds = Screen.safeArea;
+        if (bounds.width <= 0 || bounds.height <= 0) bounds = new Rect(0, 0, Screen.width, Screen.height);
+        // Convert bottom-left screen coordinates to top-left UI offsets.
+        bounds.y = Screen.height - bounds.yMax;
         int count = 0;
         while (count < buttons.Length && buttons[count].gameObject.activeSelf) count++;
         if (bounds.width <= 0 || bounds.height <= 0 || (bounds == lastBounds && count == lastCount)) return;
         lastBounds = bounds;
         lastCount = count;
-        float[,] b = LobbyLayout.Fit(bounds.width, bounds.height, count);
-        Place(panel.transform, b[0,0], b[0,1], b[0,2], b[0,3]);
+        float scale = LobbyLayout.Scale(bounds.width, bounds.height);
+        float[,] b = LobbyLayout.Fit(bounds.width / scale, bounds.height / scale, count);
+        Place(panel.transform, bounds.center.x - b[0,2]/2f, bounds.center.y - b[0,3]/2f, b[0,2], b[0,3]);
+        panel.transform.localScale = new Vector3(scale, scale, 1f);
         for (int i = 1; i < b.GetLength(0); i++)
         {
             float x = b[i,0]-b[0,0], y = b[i,1]-b[0,1], w = b[i,2], h = b[i,3];

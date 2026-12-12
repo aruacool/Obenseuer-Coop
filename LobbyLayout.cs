@@ -5,6 +5,12 @@ internal static class LobbyLayout
 {
     public const int Panel = 0, Title = 1, Status = 2, FirstMember = 3, Hint = 7, FirstButton = 8;
 
+    // Keep a readable size on small displays and leave space above and below on wide ones.
+    public static float Scale(float width, float height)
+    {
+        return Math.Max(.65f, Math.Min(width / 1280f, height / 760f));
+    }
+
     public static float[,] Fit(float width, float height, int count)
     {
         bool split = width >= height * 1.32f && width >= 380f;

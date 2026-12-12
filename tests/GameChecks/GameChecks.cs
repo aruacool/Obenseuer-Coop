@@ -81,13 +81,21 @@ class GameChecks
     static void Layout()
     {
         foreach (var size in new[] {new[]{320,320},new[]{400,320},new[]{320,640},new[]{640,360},new[]{800,600},new[]{1280,720},
-            new[]{1920,1080},new[]{3440,1440},new[]{3840,1080},new[]{1024,768},new[]{480,320}})
+            new[]{1909,871},new[]{1920,1080},new[]{3440,1440},new[]{3840,1080},new[]{1024,768},new[]{480,320}})
         {
             int w = size[0], h = size[1];
             for (int count = 1; count <= 5; count++)
             {
                 var boxes = (float[,])Call("LobbyLayout","Fit",(float)w,(float)h,count);
                 bool ok = boxes.GetLength(0) == 8 + count;
+                float scale=(float)Call("LobbyLayout","Scale",(float)w,(float)h);
+                var scaled=(float[,])Call("LobbyLayout","Fit",w/scale,h/scale,count);
+                ok &= Math.Abs((scaled[0,0]*2+scaled[0,2])*scale-w)<.01f &&
+                      Math.Abs((scaled[0,1]*2+scaled[0,3])*scale-h)<.01f;
+                if (w==1909) ok &= scaled[0,1]*scale>100 && scaled[0,2]*scale>=1000;
+                for (int k=0;k<scaled.GetLength(0);k++)
+                    ok &= scaled[k,0]>=0 && scaled[k,1]>=0 && (scaled[k,0]+scaled[k,2])*scale<=w+.01f &&
+                          (scaled[k,1]+scaled[k,3])*scale<=h+.01f;
                 for (int i = 0; i < boxes.GetLength(0); i++)
                 {
                     float x=boxes[i,0], y=boxes[i,1], width=boxes[i,2], height=boxes[i,3];
