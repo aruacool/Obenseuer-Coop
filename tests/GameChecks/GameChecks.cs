@@ -170,6 +170,9 @@ class GameChecks
         Check(proc.GetMethod("ProcessStarted", All, null, new[] { typeof(int) }, null) != null && proc.GetField("process", All) != null, "manufacturingProcess timer members exist");
         Check(timerT.GetField("remainingInSeconds", All) != null && timerT.GetField("timeInSeconds", All) != null && game.GetType("TimeOfDayAzure").GetField("dayLenghtInMinutes", All) != null, "craft timer fields exist");
         Check(game.GetType("WaitingUISimple").GetMethod("SetEndTime", All) != null && game.GetType("ManufacturingPanelUI").GetField("waitingUI", All) != null, "the crafting waiting screen can be pointed at the cut end");
+        Type saving = game.GetType("SavingUI");
+        Check(saving.GetMethod("ShowSavingUI", All, null, new[] { typeof(bool) }, null) != null && saving.GetMethod("HideSavingUI", All, null, Type.EmptyTypes, null) != null
+            && saving.GetField("savingUI", All) != null && saving.GetField("savingUIFullScreen", All) != null && saving.GetField("instance", All) != null, "the saving screen members exist for the speed guard");
         MethodInfo raise = mod.GetType("Smoking").GetMethod("Raise", All);
         Check((float)raise.Invoke(null, new object[] { 1.5f }) == 1f && (float)raise.Invoke(null, new object[] { 0f }) == 0f
             && (float)raise.Invoke(null, new object[] { 3f }) == 0f, "the cigarette is at the mouth mid-drag and down before the exhale");

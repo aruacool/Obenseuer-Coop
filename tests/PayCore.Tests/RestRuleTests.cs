@@ -95,6 +95,9 @@ internal static class RestRuleTests
         // A 48-minute day: 30 game seconds pass each real second, so a craft is cut to 300 game seconds (10 real seconds).
         Assert(CraftPaceMath.GameSecondsIn(10f, 48f) == 300 && CraftPaceMath.Cut(3 * 3600, 48f) == 300, "a three-hour craft is cut to the game time of 10 real seconds");
         Assert(CraftPaceMath.Cut(120, 48f) == 120 && CraftPaceMath.Cut(3600, 0f) == 3600 && CraftPaceMath.Cut(3600, float.NaN) == 3600, "a short craft or an unknown day length is left alone");
+        Assert(PausePolicy.StuckAtZero(true, true, false, false, false, 2f), "a co-op game at speed 0 for no reason is put back to running");
+        Assert(!PausePolicy.StuckAtZero(true, true, true, false, false, 9f) && !PausePolicy.StuckAtZero(true, true, false, true, false, 9f) && !PausePolicy.StuckAtZero(true, true, false, false, true, 9f)
+            && !PausePolicy.StuckAtZero(false, true, false, false, false, 9f) && !PausePolicy.StuckAtZero(true, true, false, false, false, 0.5f), "the shared pause, loading, saving, solo play and a brief 0 are left alone");
         int smoked;
         Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
         Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");
