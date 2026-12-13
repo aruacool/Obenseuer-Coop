@@ -12,6 +12,7 @@ internal static partial class ContainerGuest
     private const float NoticeQuiet = 2f;
     private const int MaxReleased = 8;
     private static readonly Dictionary<string, string> holders = new Dictionary<string, string>();
+    private static readonly HashSet<string> mine = new HashSet<string>();
     private static readonly List<string> released = new List<string>();
     private static readonly List<string> awaiting = new List<string>();
     private static int lastReqId;
@@ -216,10 +217,15 @@ internal static partial class ContainerGuest
             if (from != FreeRoam.Authority || !GuestSession.InHostWorld) return;
             if (m.Kind == "OPEN") OnOpen(m);
             else if (m.Kind == "DENY") OnDeny(m);
-            else if (m.Kind == "LOCK") holders[m.Key] = Session.DisplayName(m.Holder);
+            else if (m.Kind == "LOCK")
+            {
+                holders[m.Key] = Session.DisplayName(m.Holder);
+                if (m.Holder == Session.Me) mine.Add(m.Key); else mine.Remove(m.Key);
+            }
             else if (m.Kind == "UNLOCK")
             {
                 holders.Remove(m.Key);
+                mine.Remove(m.Key);
                 LockLost(m.Key);
                 if (awaiting.Remove(m.Key)) MarkReleased(m.Key);
             }
@@ -312,6 +318,11 @@ internal static partial class ContainerGuest
         CraftGuest.OnStationUnavailable(storage);
         if (reason == "in use")
         {
+            if (mine.Contains(key))
+            {
+                Notice("Your craft is still running here, it opens again when it is done");
+                return;
+            }
             string name;
             holders.TryGetValue(key, out name);
             Notice(string.IsNullOrEmpty(name) ? "Someone else is using that" : "Someone else is using that (" + name + ")");
@@ -504,6 +515,7 @@ internal static partial class ContainerGuest
     private static void Clear()
     {
         holders.Clear();
+        mine.Clear();
         released.Clear();
         awaiting.Clear();
         ClearPending();

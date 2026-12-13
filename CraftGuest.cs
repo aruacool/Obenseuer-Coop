@@ -303,6 +303,7 @@ internal static class CraftGuest
         {
             pendingAcked = true;
             pendingAt = Time.unscaledTime;
+            Notice("Crafting, ready in about " + CraftPaceMath.RealSeconds.ToString("0") + " seconds");
             return;
         }
         string reason = m.Reason;

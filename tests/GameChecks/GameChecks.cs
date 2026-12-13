@@ -165,6 +165,11 @@ class GameChecks
         Check(candle.GetMethod("Ignite", All) != null && candle.GetMethod("Extinguish", All) != null && candle.GetField("burning", All) != null, "candle members exist");
         Check(set.GetMethod("TurnON", All) != null && set.GetMethod("TurnOFF", All) != null && set.GetField("isOn", All) != null, "light set members exist");
         Check(listener.GetMethod("OnPowerGridUpdated", All) != null && listener.GetMethod("OnGridPowerOn", All) != null && listener.GetMethod("OnGridPowerOff", All) != null, "power grid listener methods exist for the power hook");
+        Type manu = game.GetType("manufacturing"), proc = game.GetType("manufacturingProcess"), timerT = game.GetType("TimeOfDayAzure+Timer");
+        Check(manu.GetMethod("Craft", All, null, Type.EmptyTypes, null) != null && manu.GetMethod("StartSpeedUpTime", All) != null && manu.GetField("craftsInProgresses", All) != null && manu.GetField("RequirePlayer", All) != null, "manufacturing craft members exist for the craft pace");
+        Check(proc.GetMethod("ProcessStarted", All, null, new[] { typeof(int) }, null) != null && proc.GetField("process", All) != null, "manufacturingProcess timer members exist");
+        Check(timerT.GetField("remainingInSeconds", All) != null && timerT.GetField("timeInSeconds", All) != null && game.GetType("TimeOfDayAzure").GetField("dayLenghtInMinutes", All) != null, "craft timer fields exist");
+        Check(game.GetType("WaitingUISimple").GetMethod("SetEndTime", All) != null && game.GetType("ManufacturingPanelUI").GetField("waitingUI", All) != null, "the crafting waiting screen can be pointed at the cut end");
         MethodInfo raise = mod.GetType("Smoking").GetMethod("Raise", All);
         Check((float)raise.Invoke(null, new object[] { 1.5f }) == 1f && (float)raise.Invoke(null, new object[] { 0f }) == 0f
             && (float)raise.Invoke(null, new object[] { 3f }) == 0f, "the cigarette is at the mouth mid-drag and down before the exhale");

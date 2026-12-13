@@ -92,6 +92,9 @@ internal static class RestRuleTests
         for (int i = 0; i < 8; i++) box.Add(new[] { (i & 1) * 0.3f, ((i >> 1) & 1) * 0.25f, ((i >> 2) & 1) * 0.2f });
         GripMath.Grip none;
         Assert(!GripMath.Find(box, out none) && !GripMath.Find(null, out none), "a squat item has no grip (it is held by the middle)");
+        // A 48-minute day: 30 game seconds pass each real second, so a craft is cut to 300 game seconds (10 real seconds).
+        Assert(CraftPaceMath.GameSecondsIn(10f, 48f) == 300 && CraftPaceMath.Cut(3 * 3600, 48f) == 300, "a three-hour craft is cut to the game time of 10 real seconds");
+        Assert(CraftPaceMath.Cut(120, 48f) == 120 && CraftPaceMath.Cut(3600, 0f) == 3600 && CraftPaceMath.Cut(3600, float.NaN) == 3600, "a short craft or an unknown day length is left alone");
         int smoked;
         Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
         Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");
