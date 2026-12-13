@@ -332,8 +332,40 @@ internal static class HeldSync
             shown++;
         }
         obj.SetActive(true);
-        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " on bone " + bone.name + " (centred), bone scale " + lossy.ToString("0.000") + ", layer " + layer + ", "
-            + shown + " renderer(s), " + Vector3.Distance(Center(obj, bone.position), bone.position).ToString("0.00") + " m from the hand");
+        // The puppet's skeleton can sit under a switched-off part of the copied body: the skin still follows it, but an
+        // item hung on the bone is switched off with it. Then the item hangs on the nearest live parent and follows.
+        string how = "on bone";
+        if (!bone.gameObject.activeInHierarchy)
+        {
+            Transform live = Live(bone);
+            if (live != bone)
+            {
+                Vector3 offset = Quaternion.Inverse(bone.rotation) * (obj.transform.position - bone.position);
+                Quaternion turn = Quaternion.Inverse(bone.rotation) * obj.transform.rotation;
+                obj.transform.SetParent(live, true);
+                HeldFollow follow = obj.AddComponent<HeldFollow>();
+                follow.Target = bone;
+                follow.Offset = offset;
+                follow.Turn = turn;
+                how = "following bone (switched off under " + Inactive(bone) + ", hung on " + live.name + ")";
+            }
+        }
+        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " " + how + " " + bone.name + " (centred), bone scale " + lossy.ToString("0.000") + ", layer " + layer + ", "
+            + shown + " renderer(s), " + Vector3.Distance(Center(obj, bone.position), bone.position).ToString("0.00") + " m from the hand, active " + obj.activeInHierarchy);
+    }
+
+    // The bone itself when it is switched on, else its nearest switched-on parent (the bone when there is none).
+    internal static Transform Live(Transform bone)
+    {
+        for (Transform t = bone; t != null; t = t.parent) if (t.gameObject.activeInHierarchy) return t;
+        return bone;
+    }
+
+    private static string Inactive(Transform t)
+    {
+        string top = "?";
+        for (; t != null; t = t.parent) if (!t.gameObject.activeSelf) top = t.name;
+        return top;
     }
 
     private static void Drop(ref GameObject obj, ref HeldWire.Hand built)
@@ -587,5 +619,23 @@ internal static class HeldSync
         sentAt = 0f;
         noted.Clear();
         watchLines = 0;
+    }
+}
+
+// Keeps a held item on a hand bone it cannot be parented to.
+internal sealed class HeldFollow : MonoBehaviour
+{
+    public Transform Target;
+    public Vector3 Offset;
+    public Quaternion Turn = Quaternion.identity;
+
+    private void LateUpdate()
+    {
+        if (Target == null)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        transform.SetPositionAndRotation(Target.position + Target.rotation * Offset, Target.rotation * Turn);
     }
 }

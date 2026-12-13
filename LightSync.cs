@@ -165,7 +165,9 @@ internal static class LightSync
             light.shadowStrength = 0.8f;
             light.renderMode = LightRenderMode.ForcePixel;
         }
-        if (light.transform.parent != bone) light.transform.SetParent(bone, true);
+        // Placed afresh every tick, so it may hang on a live parent when the puppet's bone is switched off.
+        Transform hang = HeldSync.Live(bone);
+        if (light.transform.parent != hang) light.transform.SetParent(hang, true);
         light.transform.position = at;
         light.transform.rotation = aim;
         light.range = beam.Range;
