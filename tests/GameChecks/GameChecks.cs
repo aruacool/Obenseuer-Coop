@@ -156,6 +156,9 @@ class GameChecks
         FieldInfo fp = game.GetType("ThirdPersonCameraCollision").GetField("firstperson", All);
         Check(fp != null && fp.FieldType == typeof(bool), "ThirdPersonCameraCollision.firstperson tells first from third person");
         Check(game.GetType("Item").GetProperty("Prefab", All) != null, "Item.Prefab gives the cigarette model");
+        Type flash = game.GetType("WieldableItem.Flashlight");
+        FieldInfo on = flash.GetField("on", All), slot = flash.GetField("slotType", All);
+        Check(on != null && on.FieldType == typeof(bool) && slot != null && slot.FieldType.IsEnum && Enum.IsDefined(slot.FieldType, "Head"), "Flashlight.on and slotType (Head) exist for the light sync");
         MethodInfo raise = mod.GetType("Smoking").GetMethod("Raise", All);
         Check((float)raise.Invoke(null, new object[] { 1.5f }) == 1f && (float)raise.Invoke(null, new object[] { 0f }) == 0f
             && (float)raise.Invoke(null, new object[] { 3f }) == 0f, "the cigarette is at the mouth mid-drag and down before the exhale");

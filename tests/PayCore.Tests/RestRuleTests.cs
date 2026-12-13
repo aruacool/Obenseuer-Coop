@@ -57,6 +57,12 @@ internal static class RestRuleTests
         Assert(!BedWire.AllReady(1, 2) && BedWire.AllReady(2, 2) && !BedWire.AllReady(1, 1) && !BedWire.AllReady(0, 0), "everyone sleeps only when every player of two or more lies down");
         Assert(BedWire.ParseList(BedWire.List(new string[0], new[] { "A", "B" }), down, stillUp) && down.Count == 0 && stillUp.Count == 2, "an empty bed list clears the invitation");
         Assert(!BedWire.ParseList("BEDL|a", down, stillUp) && !BedWire.ParseList("BEDS|1|2|x", down, stillUp), "a broken bed list is refused");
+        HeldWire.Beam lh, lhead;
+        int lp;
+        Assert(HeldWire.ParseLights(HeldWire.Lights(new HeldWire.Beam { Range = 6f, Angle = 55f, Intensity = 1.5f }, null, -30), out lh, out lhead, out lp)
+            && lh != null && lh.Range == 6f && lh.Angle == 55f && lhead == null && lp == -30, "a lit flashlight round trips");
+        Assert(HeldWire.ParseLights(HeldWire.Lights(null, null, 200), out lh, out lhead, out lp) && lh == null && lhead == null && lp == 89, "lights off round trip, pitch clamped");
+        Assert(!HeldWire.ParseLights("LGT|999,55,1|-|0", out lh, out lhead, out lp) && !HeldWire.ParseLights("LGT|6,55|-|0", out lh, out lhead, out lp), "bad beams are refused");
         int smoked;
         Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
         Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");

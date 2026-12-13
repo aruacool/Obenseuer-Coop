@@ -5,6 +5,7 @@ using System.Globalization;
 //   HELD|<right>;<left>   each hand: -1 (empty) or itemId,bone,px,py,pz,qx,qy,qz,qw,sx,sy,sz
 //   SND|<itemId>|<kind>|<clip>   kind: use (one shot), hold (held note), stop
 //   SMK|<itemId>   the player just smoked this item
+//   LGT|<hand>|<head>|<pitch>   a lit flashlight in hand / headlamp: "-" or range,angle,intensity; pitch in degrees
 internal static class HeldWire
 {
     internal const int MaxClip = 64;
@@ -51,6 +52,52 @@ internal static class HeldWire
         string[] hands = text.Substring(5).Split(';');
         if (hands.Length != 2) return false;
         return ParseOne(hands[0], out right) && ParseOne(hands[1], out left);
+    }
+
+    internal sealed class Beam
+    {
+        public float Range;
+        public float Angle;
+        public float Intensity;
+
+        public bool Near(Beam o)
+        {
+            return o != null && Math.Abs(o.Range - Range) < 0.3f && Math.Abs(o.Angle - Angle) < 2f && Math.Abs(o.Intensity - Intensity) < 0.15f;
+        }
+    }
+
+    internal static string Lights(Beam hand, Beam head, int pitch)
+    {
+        return "LGT|" + BeamText(hand) + "|" + BeamText(head) + "|" + Math.Max(-89, Math.Min(89, pitch)).ToString(Inv);
+    }
+
+    internal static bool ParseLights(string text, out Beam hand, out Beam head, out int pitch)
+    {
+        hand = null;
+        head = null;
+        pitch = 0;
+        if (text == null || !text.StartsWith("LGT|", StringComparison.Ordinal) || text.Length > 80) return false;
+        string[] f = text.Split('|');
+        if (f.Length != 4 || !int.TryParse(f[3], NumberStyles.Integer, Inv, out pitch) || pitch < -89 || pitch > 89) return false;
+        return ParseBeam(f[1], out hand) && ParseBeam(f[2], out head);
+    }
+
+    private static string BeamText(Beam b)
+    {
+        if (b == null) return "-";
+        return b.Range.ToString("0.0", Inv) + "," + b.Angle.ToString("0", Inv) + "," + b.Intensity.ToString("0.00", Inv);
+    }
+
+    private static bool ParseBeam(string s, out Beam b)
+    {
+        b = null;
+        if (s == "-") return true;
+        string[] p = s.Split(',');
+        float r, a, i;
+        if (p.Length != 3 || !float.TryParse(p[0], NumberStyles.Float, Inv, out r) || !float.TryParse(p[1], NumberStyles.Float, Inv, out a) || !float.TryParse(p[2], NumberStyles.Float, Inv, out i)) return false;
+        if (!(r > 0f && r <= 60f) || !(a >= 1f && a <= 179f) || !(i >= 0f && i <= 20f)) return false;
+        b = new Beam { Range = r, Angle = a, Intensity = i };
+        return true;
     }
 
     internal static string Smoke(int itemId)

@@ -95,6 +95,7 @@ internal static class HeldSync
             }
             Show();
             Watch(now);
+            LightSync.Tick(now, lobby);
             if (now < nextCheck) return;
             nextCheck = now + CheckEvery;
             HeldWire.Hand right = Read(true);
@@ -255,6 +256,13 @@ internal static class HeldSync
                 return;
             }
             int itemId;
+            HeldWire.Beam handBeam, headBeam;
+            int pitch;
+            if (HeldWire.ParseLights(text, out handBeam, out headBeam, out pitch))
+            {
+                LightSync.Handle(from, handBeam, headBeam, pitch);
+                return;
+            }
             if (HeldWire.ParseSmoke(text, out itemId))
             {
                 Smoking.Remote(from, itemId);
@@ -441,6 +449,8 @@ internal static class HeldSync
                     kit.Model = UnityEngine.Object.Instantiate(third, holder.transform);
                     kit.Model.name = "Coop held model " + itemId;
                     Strip(kit.Model);
+                    // A flashlight's own light would shine always; LightSync lights it only while it is on.
+                    if (LightSync.IsFlashlight(wield)) foreach (Light l in kit.Model.GetComponentsInChildren<Light>(true)) UnityEngine.Object.DestroyImmediate(l);
                     kit.Model.SetActive(true);
                 }
                 foreach (MonoBehaviour mb in wield.GetComponentsInChildren<MonoBehaviour>(true)) Sounds(mb, kit.Sounds, 0);
@@ -560,6 +570,7 @@ internal static class HeldSync
     public static void Forget(ulong id)
     {
         Peer p;
+        LightSync.Forget(id);
         if (!peers.TryGetValue(id, out p)) return;
         peers.Remove(id);
         Drop(ref p.RightObj, ref p.RightBuilt);
@@ -570,6 +581,7 @@ internal static class HeldSync
     public static void Reset()
     {
         foreach (ulong id in new List<ulong>(peers.Keys)) Forget(id);
+        LightSync.Reset();
         sentRight = null;
         sentLeft = null;
         sentAt = 0f;
