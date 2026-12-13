@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.21-preview19";
+    public const string LobbyVersion = "0.12.2-dtail.21-preview20";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -91,6 +91,7 @@ public class Plugin : BaseUnityPlugin
         CoopMap.Install();
         if (!PrisonLocal.Install()) CoopLog.Log.Error("the prison hooks did not install, per player prison cells are off");
         DoorSync.Install();
+        LampSync.Install();
         WorldBreak.Install();
         HeldSync.Install();
         Smoking.Install();
@@ -201,6 +202,7 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(DynamiteSync.Channel, DynamiteSync.Handle)) CoopLog.Log.Error("channel " + DynamiteSync.Channel + " is owned by another mod, dynamite sync is off");
         if (!Session.Register(LiquidSync.Channel, LiquidSync.Handle)) CoopLog.Log.Error("channel " + LiquidSync.Channel + " is owned by another mod, liquid sync is off");
         if (!Session.Register(DoorSync.Channel, DoorSync.Handle)) CoopLog.Log.Error("channel " + DoorSync.Channel + " is owned by another mod, door and light sync is off");
+        if (!Session.Register(LampSync.Channel, LampSync.Handle)) CoopLog.Log.Error("channel " + LampSync.Channel + " is owned by another mod, lamp sync is off");
         if (!Session.Register(InteractableSync.Channel, InteractableSync.Handle)) CoopLog.Log.Error("channel " + InteractableSync.Channel + " is owned by another mod, interactable sync is off");
         if (!Session.Register(CraftWire.Channel, OnCraft)) CoopLog.Log.Error("channel " + CraftWire.Channel + " is owned by another mod, station crafting is off");
         if (!TenementState.Register()) CoopLog.Log.Error("coop: tenement state channel unavailable");
@@ -214,6 +216,7 @@ public class Plugin : BaseUnityPlugin
             if (GuestSession.InHostWorld) TenementState.Resync();
             PowerSync.OnSceneChanged();
             DoorSync.OnSceneChanged();
+            LampSync.Reset();
             WorldBreak.Reset();
             Puppet.RemoveAll();
             LookPin.OnSceneLoaded();
@@ -323,6 +326,8 @@ public class Plugin : BaseUnityPlugin
             FrameProbe.Mark("PowerSync.Tick");
             DoorSync.Tick();
             FrameProbe.Mark("DoorSync.Tick");
+            LampSync.Tick();
+            FrameProbe.Mark("LampSync.Tick");
             TickItems();
             FrameProbe.Mark("TickItems");
             SlotGuest.Tick();
@@ -505,6 +510,7 @@ public class Plugin : BaseUnityPlugin
             CoopChat.Reset();
             CoopMap.Reset();
             DoorSync.Reset();
+            LampSync.Reset();
             WorldBreak.Reset();
             HeldSync.Reset();
             PowerSync.Reset();

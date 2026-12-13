@@ -48,9 +48,10 @@ internal static class PowerSync
         {
             bool ok = CorePatcher.Postfix(typeof(CraftingBase), "SetPowerSourceStatus", typeof(PowerSync), "StationChanged", Plugin.PluginGuid);
             ok &= CorePatcher.Postfix(typeof(PowerSource), "FuelStateChange", typeof(PowerSync), "FuelChanged", Plugin.PluginGuid);
-#pragma warning disable 0618
-            ok &= CorePatcher.Postfix(typeof(FurnitureStats), "setPower", typeof(PowerSync), "GridChanged", Plugin.PluginGuid);
-#pragma warning restore 0618
+            // FurnitureStats.setPower is gone from the game (0.5.19); a grid's listeners hear every change instead.
+            ok &= CorePatcher.Postfix(typeof(PowerGridListener), "OnPowerGridUpdated", typeof(PowerSync), "GridChanged", Plugin.PluginGuid);
+            ok &= CorePatcher.Postfix(typeof(PowerGridListener), "OnGridPowerOn", typeof(PowerSync), "GridChanged", Plugin.PluginGuid);
+            ok &= CorePatcher.Postfix(typeof(PowerGridListener), "OnGridPowerOff", typeof(PowerSync), "GridChanged", Plugin.PluginGuid);
             if (ok) CoopLog.Log.Info("coop: live station power hooks installed");
             else CoopLog.Log.Error("coop: some live power hooks were refused, polling remains active");
         }

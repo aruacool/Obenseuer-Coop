@@ -159,6 +159,12 @@ class GameChecks
         Type flash = game.GetType("WieldableItem.Flashlight");
         FieldInfo on = flash.GetField("on", All), slot = flash.GetField("slotType", All);
         Check(on != null && on.FieldType == typeof(bool) && slot != null && slot.FieldType.IsEnum && Enum.IsDefined(slot.FieldType, "Head"), "Flashlight.on and slotType (Head) exist for the light sync");
+        Type storage = game.GetType("Storage"), multi = game.GetType("LightTurnOffOnMultiState"), candle = game.GetType("CandleLight"), set = game.GetType("LightsON"), listener = game.GetType("PowerGridListener");
+        Check(storage.GetMethod("SetPowerSwitch", All, null, new[] { typeof(bool) }, null) != null && storage.GetProperty("PowerSwitchedOn", All) != null && storage.GetField("powerGridListener", All) != null, "Storage power switch members exist for the lamp sync");
+        Check(multi.GetMethod("SetState", All, null, new[] { typeof(int) }, null) != null && multi.GetField("currentState", All) != null && multi.GetField("lightStates", All) != null, "multi-state lamp members exist");
+        Check(candle.GetMethod("Ignite", All) != null && candle.GetMethod("Extinguish", All) != null && candle.GetField("burning", All) != null, "candle members exist");
+        Check(set.GetMethod("TurnON", All) != null && set.GetMethod("TurnOFF", All) != null && set.GetField("isOn", All) != null, "light set members exist");
+        Check(listener.GetMethod("OnPowerGridUpdated", All) != null && listener.GetMethod("OnGridPowerOn", All) != null && listener.GetMethod("OnGridPowerOff", All) != null, "power grid listener methods exist for the power hook");
         MethodInfo raise = mod.GetType("Smoking").GetMethod("Raise", All);
         Check((float)raise.Invoke(null, new object[] { 1.5f }) == 1f && (float)raise.Invoke(null, new object[] { 0f }) == 0f
             && (float)raise.Invoke(null, new object[] { 3f }) == 0f, "the cigarette is at the mouth mid-drag and down before the exhale");

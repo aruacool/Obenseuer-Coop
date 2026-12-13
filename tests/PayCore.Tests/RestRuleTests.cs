@@ -63,6 +63,20 @@ internal static class RestRuleTests
             && lh != null && lh.Range == 6f && lh.Angle == 55f && lhead == null && lp == -30, "a lit flashlight round trips");
         Assert(HeldWire.ParseLights(HeldWire.Lights(null, null, 200), out lh, out lhead, out lp) && lh == null && lhead == null && lp == 89, "lights off round trip, pitch clamped");
         Assert(!HeldWire.ParseLights("LGT|999,55,1|-|0", out lh, out lhead, out lp) && !HeldWire.ParseLights("LGT|6,55|-|0", out lh, out lhead, out lp), "bad beams are refused");
+        var lamps = new System.Collections.Generic.List<LampWire.Entry>();
+        string lampArea; bool lampBatch;
+        string guidKey = LampWire.SafeKey("bc26faaf-49fc-434f-bdea-abede2fc06e6");
+        string pathKey = LampWire.SafeKey("p:CandleLight:Scene#0/Table#1/Candle,|;#0/");
+        Assert(guidKey == "bc26faaf-49fc-434f-bdea-abede2fc06e6" && pathKey.StartsWith("h") && pathKey.Length == 17 && LampWire.SafeKey(null) == null, "lamp keys: GUIDs kept, paths hashed");
+        Assert(LampWire.Parse(LampWire.One("Open Sewer Tenement", "PW", guidKey, 1), out lampArea, out lampBatch, lamps) && !lampBatch && lampArea == "Open Sewer Tenement" && lamps.Count == 1 && lamps[0].Kind == "PW" && lamps[0].State == 1, "a lamp change round trips");
+        var many = new System.Collections.Generic.List<LampWire.Entry>();
+        for (int i = 0; i < 80; i++) many.Add(new LampWire.Entry { Kind = i % 2 == 0 ? "MS" : "CL", Key = LampWire.SafeKey("key" + i + "/x"), State = i % 2 == 0 ? 3 : 1 });
+        var chunks = LampWire.Batch("Area", many);
+        int lampsBack = 0;
+        foreach (string chunk in chunks) { Assert(System.Text.Encoding.UTF8.GetByteCount(chunk) <= LampWire.MaxText && LampWire.Parse(chunk, out lampArea, out lampBatch, lamps) && lampBatch, "a lamp batch chunk parses"); lampsBack += lamps.Count; }
+        Assert(chunks.Count > 1 && lampsBack == 80, "a big lamp batch splits into chunks and keeps every lamp");
+        Assert(!LampWire.Parse("A|PW|k|2", out lampArea, out lampBatch, lamps) && !LampWire.Parse("A|XX|k|1", out lampArea, out lampBatch, lamps) && !LampWire.Parse("A|PW|bad key|1", out lampArea, out lampBatch, lamps)
+            && !LampWire.Parse("A|MS|k|64", out lampArea, out lampBatch, lamps) && !LampWire.Parse("A|LB|PW,k", out lampArea, out lampBatch, lamps), "bad lamp messages are refused");
         int smoked;
         Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
         Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");
