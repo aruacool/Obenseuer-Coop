@@ -25,6 +25,10 @@ internal static class AppearanceSync
         try
         {
             if (!Enabled) return;
+            // While a save loads, reading the body's assets waits on the loading thread: about 3 s a frame, which left
+            // the game a sliver of each frame to bring the world in and stretched a join to minutes. The look is sent
+            // again once the new scene is in.
+            if (SaveController.Loading || GuestSession.Current == GuestSession.Phase.Loading) return;
             float now = Time.unscaledTime;
             if (SceneChanged()) nextCheck = 0f;
             if (now < nextCheck) return;
