@@ -45,6 +45,7 @@
     <Compile Include="../../WorldBreakWire.cs" />
     <Compile Include="../../HeldWire.cs" />
     <Compile Include="../../SpotBook.cs" />
+    <Compile Include="../../JoinStages.cs" />
     <Compile Include="../../ShopKey.cs" />
     <Compile Include="../../FallGuardRule.cs" />
     <Compile Include="../../ClockStep.cs" />

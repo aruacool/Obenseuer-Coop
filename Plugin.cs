@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.21-preview17";
+    public const string LobbyVersion = "0.12.2-dtail.21-preview18";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -256,79 +256,144 @@ public class Plugin : BaseUnityPlugin
 
     private void Update()
     {
+        FrameProbe.Begin();
         MainMenuButton.Tick();
+        FrameProbe.Mark("MainMenuButton.Tick");
         TickPopup();
+        FrameProbe.Mark("TickPopup");
         try
         {
             if (Pressed(hostKey)) HostKey();
             if (Pressed(leaveKey)) LeaveKey();
             Session.Tick();
+            FrameProbe.Mark("Session.Tick");
             BackgroundRun.Tick();
+            FrameProbe.Mark("BackgroundRun.Tick");
             OwnBody.Tick();
+            FrameProbe.Mark("OwnBody.Tick");
             JournalSync.Tick();
+            FrameProbe.Mark("JournalSync.Tick");
             GroupTalkHost.Tick();
+            FrameProbe.Mark("GroupTalkHost.Tick");
             StashHost.Tick();
+            FrameProbe.Mark("StashHost.Tick");
             StashLend.Tick();
+            FrameProbe.Mark("StashLend.Tick");
             StashGuest.Tick();
+            FrameProbe.Mark("StashGuest.Tick");
             StashRemote.Tick();
+            FrameProbe.Mark("StashRemote.Tick");
             GroupTalkClient.Tick();
+            FrameProbe.Mark("GroupTalkClient.Tick");
             CoopDebug.Tick();
+            FrameProbe.Mark("CoopDebug.Tick");
             Shared.Tick();
+            FrameProbe.Mark("Shared.Tick");
             Publish();
+            FrameProbe.Mark("Publish");
             PoseSync.Tick();
+            FrameProbe.Mark("PoseSync.Tick");
             NewGameAdopt.Tick();
+            FrameProbe.Mark("NewGameAdopt.Tick");
             WorldShip.Tick();
+            FrameProbe.Mark("WorldShip.Tick");
             GuestWorld.Tick();
+            FrameProbe.Mark("GuestWorld.Tick");
             HostTravel.Tick();
+            FrameProbe.Mark("HostTravel.Tick");
             GuestProfile.Tick();
+            FrameProbe.Mark("GuestProfile.Tick");
             WorldSync.Tick();
+            FrameProbe.Mark("WorldSync.Tick");
             TenementState.Tick();
+            FrameProbe.Mark("TenementState.Tick");
             RenovationSync.Tick();
+            FrameProbe.Mark("RenovationSync.Tick");
             RentSync.Tick();
+            FrameProbe.Mark("RentSync.Tick");
             TickBuild();
+            FrameProbe.Mark("TickBuild");
             FreeRoam.WatchAuthority();
+            FrameProbe.Mark("FreeRoam.WatchAuthority");
             PowerSync.Tick();
+            FrameProbe.Mark("PowerSync.Tick");
             DoorSync.Tick();
+            FrameProbe.Mark("DoorSync.Tick");
             TickItems();
+            FrameProbe.Mark("TickItems");
             SlotGuest.Tick();
+            FrameProbe.Mark("SlotGuest.Tick");
             SaunaHost.Tick();
+            FrameProbe.Mark("SaunaHost.Tick");
             SaunaGuest.Tick();
+            FrameProbe.Mark("SaunaGuest.Tick");
             QuestHost.Tick();
+            FrameProbe.Mark("QuestHost.Tick");
             QuestGuest.Tick();
+            FrameProbe.Mark("QuestGuest.Tick");
             VendHost.Tick();
+            FrameProbe.Mark("VendHost.Tick");
             VendGuest.Tick();
+            FrameProbe.Mark("VendGuest.Tick");
             FreeRoam.Tick();
+            FrameProbe.Mark("FreeRoam.Tick");
             Solo.Tick();
+            FrameProbe.Mark("Solo.Tick");
             SharedPause.Tick();
+            FrameProbe.Mark("SharedPause.Tick");
             BedHold.Tick();
+            FrameProbe.Mark("BedHold.Tick");
             GuestSpot.Tick();
+            FrameProbe.Mark("GuestSpot.Tick");
             CoopUi.Tick();
+            FrameProbe.Mark("CoopUi.Tick");
             CoopChat.Tick();
+            FrameProbe.Mark("CoopChat.Tick");
             PaySync.Tick();
+            FrameProbe.Mark("PaySync.Tick");
             TimerScale.Tick(Time.unscaledTime);
+            FrameProbe.Mark("TimerScale.Tick");
             NpcSync.Tick();
+            FrameProbe.Mark("NpcSync.Tick");
             LiquidSync.Tick();
+            FrameProbe.Mark("LiquidSync.Tick");
             InteractableSync.Tick();
+            FrameProbe.Mark("InteractableSync.Tick");
             InteractableSync.ManifestTick();
+            FrameProbe.Mark("InteractableSync.ManifestTick");
             AnimalSync.Tick();
+            FrameProbe.Mark("AnimalSync.Tick");
             LookPin.Tick();
+            FrameProbe.Mark("LookPin.Tick");
             BodyPick.Tick();
+            FrameProbe.Mark("BodyPick.Tick");
             BodyPicker.Tick();
+            FrameProbe.Mark("BodyPicker.Tick");
             BodyPreview.Tick();
+            FrameProbe.Mark("BodyPreview.Tick");
             UiShield.Tick();
+            FrameProbe.Mark("UiShield.Tick");
             AppearanceSync.Tick();
+            FrameProbe.Mark("AppearanceSync.Tick");
             MachineSync.Tick();
+            FrameProbe.Mark("MachineSync.Tick");
             if (mirrorPuppet.Value) Mirror();
             DrivePuppets();
+            FrameProbe.Mark("DrivePuppets");
             CoopMap.Tick();
+            FrameProbe.Mark("CoopMap.Tick");
             Puppet.Tick(Time.deltaTime);
+            FrameProbe.Mark("Puppet.Tick");
             HeldSync.Tick();
+            FrameProbe.Mark("HeldSync.Tick");
             EffectWatch.Tick();
+            FrameProbe.Mark("EffectWatch.Tick");
         }
         catch (Exception e)
         {
             CoopLog.Once("Plugin.Update", e);
         }
+        FrameProbe.End();
     }
 
     private static bool Pressed(ModKeybind key)

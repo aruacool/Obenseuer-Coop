@@ -8,6 +8,7 @@ internal static partial class Session
     private static void StartJoinPending()
     {
         joinPending = true;
+        joinAccepted = false;
         joinAskedAt = Time.unscaledTime;
         MainMenuButton.JoinStateChanged();
         DebugJoinPending(true);
@@ -20,9 +21,10 @@ internal static partial class Session
             ClearJoinPending();
             return;
         }
-        if (Time.unscaledTime - joinAskedAt < JoinAnswerTimeout) return;
-        notice = "The host did not answer the join request.";
-        CoopLog.Log.Info("coop: no answer to the join request within " + JoinAnswerTimeout + " s");
+        float limit = joinAccepted ? WorldSendTimeout : JoinAnswerTimeout;
+        if (Time.unscaledTime - joinAskedAt < limit) return;
+        notice = joinAccepted ? "The host accepted but its world did not arrive." : "The host did not answer the join request.";
+        CoopLog.Log.Info("coop: " + (joinAccepted ? "the world did not arrive" : "no answer to the join request") + " within " + limit + " s");
         ClearJoinPending();
     }
 
@@ -30,6 +32,7 @@ internal static partial class Session
     {
         if (!joinPending) return;
         joinPending = false;
+        joinAccepted = false;
         DebugJoinPending(false);
         MainMenuButton.JoinStateChanged();
     }
@@ -81,6 +84,8 @@ internal static partial class Session
         if (parts[1] == "1")
         {
             notice = "";
+            joinAccepted = true;
+            joinAskedAt = Time.unscaledTime;
             CoopLog.Log.Info("host accepted the join request " + parts[2]);
             return;
         }

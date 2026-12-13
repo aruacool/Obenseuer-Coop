@@ -67,6 +67,16 @@ internal static class RestRuleTests
         var back = SpotBook.Parse(SpotBook.Write(book));
         Assert(back.Count == 1 && back["fbe0"].Scene == "Open Sewer Tenement" && back["fbe0"].Z == 101.25f && back["fbe0"].Yaw == 270f, "a spot round trips and bad ids are dropped");
         Assert(SpotBook.Parse("a|b|1|2|3\nx|y|NaN|0|0|0\n\n").Count == 0, "broken spot lines are ignored");
+
+        Assert(JoinStages.Of(false, false, false, false, false, false, false) == JoinStages.Step.None, "not joining shows nothing");
+        Assert(JoinStages.Of(true, false, false, false, false, false, false) == JoinStages.Step.Asking, "asked, no answer yet");
+        Assert(JoinStages.Of(true, true, false, false, false, false, false) == JoinStages.Step.HostSending, "accepted, the world is on its way");
+        Assert(JoinStages.Of(false, false, true, false, false, false, false) == JoinStages.Step.Placing, "unpacking the world");
+        Assert(JoinStages.Of(false, false, false, true, false, false, false) == JoinStages.Step.Loading, "loading the save");
+        Assert(JoinStages.Of(false, false, false, false, true, true, false) == JoinStages.Step.Arriving, "loaded, waiting to be placed");
+        Assert(JoinStages.Of(false, false, false, false, true, false, false) == JoinStages.Step.None, "in the world, the screen goes");
+        Assert(JoinStages.Of(false, false, false, true, false, false, true) == JoinStages.Step.None, "a trip with the host has its own screen");
+        Assert(JoinStages.Names.Length == 5 && JoinStages.Clock(59.9f) == "59 s" && JoinStages.Clock(125f) == "2:05", "step names and clock");
     }
 
     private static void Assert(bool ok, string message)

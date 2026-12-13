@@ -16,6 +16,7 @@ internal static partial class Session
     private const float AutoJoinRetry = 2f;
     private const float AutoJoinTimeout = 30f;
     private const float JoinAnswerTimeout = 20f;
+    private const float WorldSendTimeout = 90f;
     public const int MaxMembers = 4;
     public const string JoinPendingText = "Joining world";
     private static bool hostRequested;
@@ -106,6 +107,18 @@ internal static partial class Session
     {
         get { return joinPending; }
     }
+
+    public static bool JoinAccepted
+    {
+        get { return joinPending && joinAccepted; }
+    }
+
+    public static string HostSceneName
+    {
+        get { return hostScene; }
+    }
+
+    private static bool joinAccepted;
 
     internal static void SetNotice(string text)
     {

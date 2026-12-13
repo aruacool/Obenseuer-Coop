@@ -225,6 +225,7 @@ internal static class CoopUi
             CoopAlert.Draw();
             CoopAlert.DrawWaiting();
             CoopChat.Draw();
+            JoinScreen.Draw();
             if (!Session.IsInLobby) return;
             Styles();
             if (DeathOpen)
