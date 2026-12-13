@@ -236,6 +236,7 @@ internal static class CoopUi
             if (!BodyPicker.IsOpen && Paused && FreeRoam.VoteScene != null) DrawVote();
             if (SharedPause.Active && !BodyPicker.IsOpen && !Paused) DrawSharedPause();
             else if (BedHold.Holding && !BodyPicker.IsOpen && !Paused) DrawBedHold();
+            else if (!BodyPicker.IsOpen && !Paused) DrawBedInvite();
         }
         catch (Exception e)
         {
@@ -280,17 +281,79 @@ internal static class CoopUi
     }
 
     // Lying in bed awake until every player is in bed.
+    private static GUIStyle bedTitle;
+    private static GUIStyle bedRow;
+    private static GUIStyle bedSmall;
+
+    private static void BedStyles()
+    {
+        if (bedTitle != null) return;
+        bedTitle = new GUIStyle(label) { fontSize = 22, fontStyle = FontStyle.Bold, richText = true };
+        bedTitle.normal.textColor = new Color(1f, .79f, .42f);
+        bedRow = new GUIStyle(label) { fontSize = 16, richText = true };
+        bedSmall = new GUIStyle(label) { fontSize = 13, richText = true, wordWrap = true };
+        bedSmall.normal.textColor = new Color(.77f, .80f, .75f);
+    }
+
+    // Lying in bed, waiting for everyone: who is down, who is still up, what was chosen, and the way out.
     private static void DrawBedHold()
     {
-        float w = 400f, h = 130f;
-        Rect r = new Rect((Screen.width - w) / 2f, Screen.height * 0.18f, w, h);
+        BedStyles();
+        bool fresh = BedVote.ListFresh;
+        IList<string> down = BedVote.ReadyNames, up = BedVote.UpNames;
+        int total = fresh ? down.Count + up.Count : 0;
+        int rows = Mathf.Max(1, total);
+        float w = Mathf.Min(460f, Screen.width - 40f), h = 232f + rows * 26f;
+        Rect r = new Rect((Screen.width - w) / 2f, Screen.height * 0.14f, w, h);
         UiShield.Block(r);
         Panel(r);
-        GUILayout.BeginArea(new Rect(r.x + 16, r.y + 12, w - 32, h - 24));
-        GUILayout.Label("<size=20><b>In bed " + BedVote.InBedCount + "/" + BedVote.Total + "</b></size>", label);
-        string up = BedVote.StillUp;
-        GUILayout.Label(up.Length > 0 ? "Waiting for " + up + " to go to bed." : "Waiting for the others to go to bed.", label);
+        Color old = GUI.color;
+        GUI.color = new Color(.55f, .62f, 1f, .85f);
+        GUI.DrawTexture(new Rect(r.x, r.y, r.width, 3f), Texture2D.whiteTexture);
+        GUI.color = old;
+        GUILayout.BeginArea(new Rect(r.x + 20, r.y + 14, w - 40, h - 26));
+        GUILayout.Label("Going to sleep", bedTitle);
+        int hrs = BedHold.Hours;
+        GUILayout.Label(hrs < 0 ? "You chose to sleep until rested." : "You chose to sleep " + hrs + (hrs == 1 ? " hour" : " hours") + (BedHold.Alarm ? ", with the alarm set." : "."), bedSmall);
+        GUILayout.Label("Everyone falls asleep together once every player lies down.", bedSmall);
+        GUILayout.Space(8f);
+        // Progress bar.
+        Rect bar = GUILayoutUtility.GetRect(w - 40f, 10f);
+        GUI.color = new Color(1f, 1f, 1f, .12f);
+        GUI.DrawTexture(bar, Texture2D.whiteTexture);
+        GUI.color = new Color(.55f, .62f, 1f, .95f);
+        if (total > 0) GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * down.Count / total, bar.height), Texture2D.whiteTexture);
+        GUI.color = old;
+        GUILayout.Space(6f);
+        if (total == 0) GUILayout.Label("<color=#c4ccbf>Asking the host who is in bed...</color>", bedRow);
+        else
+        {
+            foreach (string n in down) GUILayout.Label("<color=#8fd18f>[x]</color>  " + n + "  <color=#8a8a80>lying down</color>", bedRow);
+            foreach (string n in up) GUILayout.Label("<color=#6f6f66>[  ]</color>  " + n + "  <color=#d8b56a>still up</color>", bedRow);
+        }
+        GUILayout.FlexibleSpace();
+        GUILayout.Label((total > 0 ? down.Count + " of " + total + " in bed. " : "") + "Lying here for " + JoinStages.Clock(BedHold.HeldFor) + ".", bedSmall);
         if (GUILayout.Button("Get out of bed (F8)", button)) BedHold.GetUp();
+        GUILayout.EndArea();
+    }
+
+    // Someone else lies in bed waiting: tell the others, without taking the mouse.
+    private static void DrawBedInvite()
+    {
+        if (!Session.LocalInWorld || !BedVote.ListFresh) return;
+        IList<string> down = BedVote.ReadyNames;
+        if (down.Count == 0) return;
+        WaitingController wc = WaitingController.instance;
+        if (wc != null && wc.IsSleeping) return;
+        BedStyles();
+        int total = down.Count + BedVote.UpNames.Count;
+        string who = down.Count == 1 ? down[0] + " is" : string.Join(", ", new List<string>(down).ToArray()) + " are";
+        float w = Mathf.Min(440f, Screen.width - 40f), h = 74f;
+        Rect r = new Rect((Screen.width - w) / 2f, 18f, w, h);
+        Panel(r);
+        GUILayout.BeginArea(new Rect(r.x + 16, r.y + 10, w - 32, h - 18));
+        GUILayout.Label("<b>" + who + " in bed</b>  <color=#c4ccbf>(" + down.Count + "/" + total + ")</color>", bedRow);
+        GUILayout.Label("Go to a bed and choose Sleep to sleep together.", bedSmall);
         GUILayout.EndArea();
     }
 

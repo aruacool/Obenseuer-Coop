@@ -19,12 +19,33 @@ internal static class BedHold
         get { return holding; }
     }
 
+    public static int Hours
+    {
+        get { return hours; }
+    }
+
+    public static bool Alarm
+    {
+        get { return alarm; }
+    }
+
+    public static float HeldFor
+    {
+        get { return holding ? Time.unscaledTime - heldAt : 0f; }
+    }
+
+    // The host saw every player lying down.
+    public static void Go()
+    {
+        if (holding) Release();
+    }
+
     private static bool Coop
     {
         get { return WorldHooks.Timing && Session.IsInLobby && (Session.IsGuest || !BedVote.NoRemotePlayers); }
     }
 
-    // Prefix of WaitingUI.StartSleep, the bed's Sleep button.
+    // Prefix of WaitingUI.StartSleep, the bed's Sleep button. Its time is -1 for "until rested".
     public static bool SleepPrefix(WaitingUI __instance, GameObject setAlarm)
     {
         try
@@ -65,7 +86,6 @@ internal static class BedHold
                 return;
             }
             Hold();
-            if (BedVote.AllInBed) Release();
         }
         catch (Exception e)
         {
@@ -93,7 +113,7 @@ internal static class BedHold
         if (controller == null) return;
         PlayerStats stats = PlayerStats.instance;
         if (alarm && stats != null && stats.tiredness != null) stats.tiredness.lastAlarmTime = hours;
-        CoopLog.Log.Info("bed everyone is in bed, falling asleep");
+        CoopLog.Log.Info("bed everyone is lying down, falling asleep (" + (hours < 0 ? "until rested" : hours + " h") + ")");
         controller.Sleep(hours);
     }
 
@@ -102,7 +122,7 @@ internal static class BedHold
         holding = false;
         Unhold();
         CoopLog.Log.Info("bed " + why + " before everyone was in bed");
-        if (leave) BedVote.LeaveVoluntary();
+        BedVote.LeaveVoluntary();
     }
 
     private static void Hold()

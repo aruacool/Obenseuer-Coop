@@ -58,15 +58,90 @@ internal static class BedVote
         get { return shownTotal; }
     }
 
+    // ---- lying down awake until everyone does (BedHold) ----
+    // Only pressing Sleep counts here. The host keeps the list and alone decides when everyone falls asleep, so a
+    // guest never acts on an old count.
+    private static readonly Dictionary<ulong, float> ready = new Dictionary<ulong, float>();
+    private static readonly List<string> readyNames = new List<string>();
+    private static readonly List<string> upNames = new List<string>();
+    private static string sentList = "";
+    private static float nextList;
+    private static float nextReadyBeat;
+    private static float listAt = -100f;
+
+    public static IList<string> ReadyNames
+    {
+        get { return readyNames; }
+    }
+
+    public static IList<string> UpNames
+    {
+        get { return upNames; }
+    }
+
+    // A fresh list from the host (or the host's own), for the sleep window and the invitation.
+    public static bool ListFresh
+    {
+        get { return Session.IsHost || Time.unscaledTime - listAt < 6f; }
+    }
+
     public static void EnterVoluntary()
     {
         voluntary = true;
-        EnterBed();
+        if (Session.IsGuest)
+        {
+            nextReadyBeat = Time.unscaledTime + Heartbeat;
+            Session.Send(Session.HostId, Channel, BedWire.ReadyOn, true);
+        }
+        sentList = "";
     }
 
     public static void LeaveVoluntary()
     {
-        LeaveBed();
+        voluntary = false;
+        if (Session.IsGuest && Session.HostId != 0) Session.Send(Session.HostId, Channel, BedWire.ReadyOff, true);
+        sentList = "";
+    }
+
+    private static void ReadyTick(float now)
+    {
+        if (Session.IsGuest)
+        {
+            if (BedHold.Holding && now >= nextReadyBeat)
+            {
+                nextReadyBeat = now + Heartbeat;
+                Session.Send(Session.HostId, Channel, BedWire.ReadyOn, true);
+            }
+            return;
+        }
+        gone.Clear();
+        foreach (KeyValuePair<ulong, float> entry in ready) if (now - entry.Value > GuestStale || !Session.Peers.Contains(entry.Key)) gone.Add(entry.Key);
+        foreach (ulong id in gone) ready.Remove(id);
+        readyNames.Clear();
+        upNames.Clear();
+        if (Session.LocalInWorld) (BedHold.Holding ? readyNames : upNames).Add(BedWire.Clean(Session.DisplayName(Session.Me)));
+        foreach (PresenceRecord record in Session.Remotes())
+        {
+            if (!Session.Peers.Contains(record.Peer)) continue;
+            (ready.ContainsKey(record.Peer) ? readyNames : upNames).Add(BedWire.Clean(Session.DisplayName(record.Peer)));
+        }
+        int total = readyNames.Count + upNames.Count;
+        if (BedWire.AllReady(readyNames.Count, total))
+        {
+            CoopLog.Log.Info("bed all " + total + " players are lying down, everyone falls asleep");
+            Session.SendAll(Channel, BedWire.Go, true);
+            ready.Clear();
+            sentList = "";
+            BedHold.Go();
+            return;
+        }
+        string list = BedWire.List(readyNames, upNames);
+        if (readyNames.Count == 0 && sentList.Length == 0) return;
+        if (list == sentList && now < nextList) return;
+        if (list != sentList) CoopLog.Log.Info("bed lying down: " + readyNames.Count + "/" + total);
+        sentList = readyNames.Count == 0 ? "" : list;
+        nextList = now + 1f;
+        Session.SendAll(Channel, list, true);
     }
 
     // This player counts as resting: in a bed (asleep or about to be) or using Wait. A passout does not count.
@@ -87,6 +162,7 @@ internal static class BedVote
             GetUpKey();
             if (Session.IsHost) HostTick(now);
             else GuestTick(now);
+            ReadyTick(now);
             WaitNotice();
         }
         catch (Exception e)
@@ -99,6 +175,26 @@ internal static class BedVote
     {
         try
         {
+            if (text == BedWire.ReadyOn || text == BedWire.ReadyOff)
+            {
+                if (!Session.IsHost || !Session.Peers.Contains(sender)) return;
+                bool was = ready.ContainsKey(sender);
+                if (text == BedWire.ReadyOn) ready[sender] = Time.unscaledTime;
+                else ready.Remove(sender);
+                if (was != (text == BedWire.ReadyOn)) CoopLog.Log.Info("bed " + Session.DisplayName(sender) + (was ? " got out of bed" : " lies down and waits for the others"));
+                return;
+            }
+            if (text == BedWire.Go)
+            {
+                if (Session.IsGuest && sender == Session.HostId) BedHold.Go();
+                return;
+            }
+            if (text.StartsWith("BEDL|", StringComparison.Ordinal))
+            {
+                if (Session.IsGuest && sender == Session.HostId && BedWire.ParseList(text, readyNames, upNames)) listAt = Time.unscaledTime;
+                else if (Session.IsGuest && sender == Session.HostId) listAt = -100f;
+                return;
+            }
             if (text == On)
             {
                 if (!Session.IsHost || !Session.Peers.Contains(sender)) return;
@@ -132,8 +228,8 @@ internal static class BedVote
     {
         WaitingUI ui = WaitingUI.instance;
         if (ui == null || !ui.waitingUIisVisible) return;
+        // Only marks a later sleep as chosen; opening the bed's menu is not lying in bed.
         voluntary = true;
-        EnterBed();
     }
 
     public static void TimeSetClosed()
@@ -178,6 +274,11 @@ internal static class BedVote
         shownInBed = 0;
         shownTotal = 0;
         shownMissing = "";
+        ready.Clear();
+        readyNames.Clear();
+        upNames.Clear();
+        sentList = "";
+        listAt = -100f;
         CoopNotice.Reset();
     }
 
@@ -190,6 +291,10 @@ internal static class BedVote
             voluntary = false;
             restingByWait = false;
             beds.Clear();
+            ready.Clear();
+            readyNames.Clear();
+            upNames.Clear();
+            listAt = -100f;
             castDirty = true;
             if (Session.IsGuest && Session.HostId != 0) Session.Send(Session.HostId, Channel, Off, true);
         }

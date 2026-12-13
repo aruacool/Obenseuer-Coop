@@ -50,6 +50,13 @@ internal static class RestRuleTests
         r.Pos[1] = 0.05f; r.Rot[3] = 0.7071f; r.Rot[0] = 0.7071f;
         HeldWire.Hand rr, ll;
         Assert(HeldWire.ParseHeld(HeldWire.Held(r, new HeldWire.Hand()), out rr, out ll) && rr.Same(r) && ll.Empty, "a held item round trips");
+        var down = new System.Collections.Generic.List<string>();
+        var stillUp = new System.Collections.Generic.List<string>();
+        string bedList = BedWire.List(new[] { "LordBoi" }, new[] { "Aru|evil,x" });
+        Assert(BedWire.ParseList(bedList, down, stillUp) && down.Count == 1 && down[0] == "LordBoi" && stillUp.Count == 1 && stillUp[0] == "Aru_evil_x", "the bed list round trips and names cannot break it");
+        Assert(!BedWire.AllReady(1, 2) && BedWire.AllReady(2, 2) && !BedWire.AllReady(1, 1) && !BedWire.AllReady(0, 0), "everyone sleeps only when every player of two or more lies down");
+        Assert(BedWire.ParseList(BedWire.List(new string[0], new[] { "A", "B" }), down, stillUp) && down.Count == 0 && stillUp.Count == 2, "an empty bed list clears the invitation");
+        Assert(!BedWire.ParseList("BEDL|a", down, stillUp) && !BedWire.ParseList("BEDS|1|2|x", down, stillUp), "a broken bed list is refused");
         int smoked;
         Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
         Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");
