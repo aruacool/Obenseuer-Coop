@@ -77,6 +77,21 @@ internal static class RestRuleTests
         Assert(chunks.Count > 1 && lampsBack == 80, "a big lamp batch splits into chunks and keeps every lamp");
         Assert(!LampWire.Parse("A|PW|k|2", out lampArea, out lampBatch, lamps) && !LampWire.Parse("A|XX|k|1", out lampArea, out lampBatch, lamps) && !LampWire.Parse("A|PW|bad key|1", out lampArea, out lampBatch, lamps)
             && !LampWire.Parse("A|MS|k|64", out lampArea, out lampBatch, lamps) && !LampWire.Parse("A|LB|PW,k", out lampArea, out lampBatch, lamps), "bad lamp messages are refused");
+        // An axe like the game's: 0.54 m along x, a wide head at -x reaching out to -z, a thin handle at +x.
+        var axe = new System.Collections.Generic.List<float[]>();
+        for (int i = 0; i <= 40; i++) { float x = -0.272f + 0.544f * i / 40f; axe.Add(new[] { x, 0.015f, 0.016f }); axe.Add(new[] { x, -0.015f, -0.016f }); }
+        for (int i = 0; i <= 10; i++) { float x = -0.272f + 0.08f * i / 10f; axe.Add(new[] { x, 0f, -0.121f }); axe.Add(new[] { x, 0f, 0.033f }); }
+        GripMath.Grip axeGrip;
+        Assert(GripMath.Find(axe, out axeGrip) && axeGrip.Along[0] == -1f && Math.Abs(axeGrip.At[0] - 0.2176f) < 0.001f && Math.Abs(axeGrip.At[2]) < 0.001f && axeGrip.Blade[2] == -1f,
+            "an axe is gripped near the handle end, pointing at its head, blade toward the side the head reaches");
+        var flipped = new System.Collections.Generic.List<float[]>();
+        foreach (float[] p in axe) flipped.Add(new[] { p[1], -p[0], p[2] });
+        GripMath.Grip flipGrip;
+        Assert(GripMath.Find(flipped, out flipGrip) && flipGrip.Along[1] == 1f && flipGrip.At[1] < -0.2f, "the grip follows the long axis whichever way it lies");
+        var box = new System.Collections.Generic.List<float[]>();
+        for (int i = 0; i < 8; i++) box.Add(new[] { (i & 1) * 0.3f, ((i >> 1) & 1) * 0.25f, ((i >> 2) & 1) * 0.2f });
+        GripMath.Grip none;
+        Assert(!GripMath.Find(box, out none) && !GripMath.Find(null, out none), "a squat item has no grip (it is held by the middle)");
         int smoked;
         Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
         Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");

@@ -47,7 +47,9 @@ internal static class Smoking
         {
             if (__1 == null || __1.Type != ItemConsumable.ConsumableType.Smoke || __0 == null || __0.stack == null) return;
             int id = __0.stack.itemId;
-            if (KindOf(id) == Kind.None) return;
+            Kind kind = KindOf(id);
+            Tell("smoking: you used item " + id + " (" + kind + ")" + (kind == Kind.None ? ", not shown" : ""));
+            if (kind == Kind.None) return;
             Local(id);
             if (Session.IsInLobby) Session.SendAll(HeldSync.Channel, HeldWire.Smoke(id), true);
             if (Plugin.MirrorOn) Remote(0UL, id);
@@ -61,6 +63,13 @@ internal static class Smoking
     private static Item ItemOf(int id)
     {
         return ItemDatabase.instance == null ? null : ItemDatabase.instance.FetchItemByID(id);
+    }
+
+    private static int told;
+
+    internal static void Tell(string text)
+    {
+        if (told++ < 40) CoopLog.Log.Info(text);
     }
 
     internal static Kind KindOf(int id)
@@ -80,15 +89,30 @@ internal static class Smoking
         {
             int layer;
             Camera cam = ViewCamera(out layer);
-            if (cam == null) return;
+            if (cam == null)
+            {
+                Tell("smoking: no camera to show the cigarette on");
+                return;
+            }
             GameObject cig = Model(id, layer);
-            if (cig == null) return;
+            if (cig == null)
+            {
+                Tell("smoking: no cigarette model for item " + id);
+                return;
+            }
             FirstPersonSmoke run = new GameObject("Coop smoking").AddComponent<FirstPersonSmoke>();
             run.Begin(cam, cig, KindOf(id), layer);
+            Tell("smoking: first person on camera " + cam.name + " (layer " + layer + ", near " + cam.nearClipPlane.ToString("0.000") + ", time scale " + Time.timeScale.ToString("0.##") + ")");
             return;
         }
         Animator body = GameRefs.LocalAnimator;
-        if (body != null) StartOn(body, id, false);
+        if (body == null)
+        {
+            Tell("smoking: third person, but your body was not found");
+            return;
+        }
+        StartOn(body, id, false);
+        Tell("smoking: third person on " + body.name);
     }
 
     public static void Remote(ulong from, int id)
@@ -134,7 +158,12 @@ internal static class Smoking
             layer = FirstPersonLayer;
             return best;
         }
-        return Camera.main;
+        if (Camera.main != null) return Camera.main;
+        foreach (Camera c in Camera.allCameras)
+        {
+            if (c.enabled && c.targetTexture == null && (best == null || c.depth > best.depth)) best = c;
+        }
+        return best;
     }
 
     internal static AudioClip Sound()
@@ -445,7 +474,7 @@ internal sealed class FirstPersonSmoke : MonoBehaviour
     {
         try
         {
-            t += Time.deltaTime;
+            t += Time.unscaledDeltaTime;
             if (cam == null || cig == null || t > Smoking.Length)
             {
                 Finish();
@@ -544,7 +573,7 @@ internal sealed class PuppetSmoke : MonoBehaviour
     {
         try
         {
-            t += Time.deltaTime;
+            t += Time.unscaledDeltaTime;
             if (anim == null || t > Smoking.Length)
             {
                 Finish();

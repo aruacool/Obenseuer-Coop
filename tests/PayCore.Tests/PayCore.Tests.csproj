@@ -48,6 +48,7 @@
     <Compile Include="../../JoinStages.cs" />
     <Compile Include="../../BedWire.cs" />
     <Compile Include="../../LampWire.cs" />
+    <Compile Include="../../GripMath.cs" />
     <Compile Include="../../ShopKey.cs" />
     <Compile Include="../../FallGuardRule.cs" />
     <Compile Include="../../ClockStep.cs" />

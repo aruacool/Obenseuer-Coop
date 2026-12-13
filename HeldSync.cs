@@ -30,6 +30,9 @@ internal static class HeldSync
     {
         public GameObject Model;
         public readonly Dictionary<string, Snd> Sounds = new Dictionary<string, Snd>();
+        public bool GripRead;
+        public bool HasGrip;
+        public Vector3 GripAt, GripAlong, GripBlade;
     }
 
     private sealed class Peer
@@ -143,6 +146,46 @@ internal static class HeldSync
         return h;
     }
 
+    // The grip of a long tool from its mesh, once per item, in the model root's own space (its scale cancels out).
+    private static void ReadGrip(Kit kit, GameObject obj)
+    {
+        if (kit.GripRead) return;
+        kit.GripRead = true;
+        try
+        {
+            List<float[]> pts = new List<float[]>();
+            Matrix4x4 toRoot = obj.transform.worldToLocalMatrix;
+            foreach (MeshFilter mf in obj.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh m = mf.sharedMesh;
+                if (m == null) continue;
+                if (!m.isReadable)
+                {
+                    Note("grip.unreadable." + m.name, "held: the mesh " + m.name + " cannot be read, its item is held by the middle");
+                    return;
+                }
+                Matrix4x4 to = toRoot * mf.transform.localToWorldMatrix;
+                Vector3[] v = m.vertices;
+                int step = Math.Max(1, v.Length / 4000);
+                for (int i = 0; i < v.Length; i += step)
+                {
+                    Vector3 q = to.MultiplyPoint3x4(v[i]);
+                    pts.Add(new[] { q.x, q.y, q.z });
+                }
+            }
+            GripMath.Grip g;
+            if (!GripMath.Find(pts, out g)) return;
+            kit.HasGrip = true;
+            kit.GripAt = new Vector3(g.At[0], g.At[1], g.At[2]);
+            kit.GripAlong = new Vector3(g.Along[0], g.Along[1], g.Along[2]);
+            kit.GripBlade = new Vector3(g.Blade[0], g.Blade[1], g.Blade[2]);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("HeldSync.ReadGrip", e);
+        }
+    }
+
     private static Vector3 Center(GameObject root, Vector3 fallback)
     {
         bool any = false;
@@ -187,7 +230,15 @@ internal static class HeldSync
             if (!Session.IsInLobby || ___audioSource == null || ___audioSource.clip == null || !___audioSource.isPlaying) return;
             int id = GuitarItem(__instance);
             if (id < 0) return;
-            Session.SendAll(Channel, HeldWire.Sound(id, "hold", ___audioSource.clip.name), true);
+            // The game calls this every frame the button is held: send a note only when one starts (a new clip, or the
+            // same clip from its beginning again), else every friend restarts it each frame and hears a stutter.
+            string clip = ___audioSource.clip.name;
+            float time = ___audioSource.time;
+            bool fresh = clip != holdClip || time + 0.05f < holdTime;
+            holdTime = time;
+            if (!fresh) return;
+            holdClip = clip;
+            Session.SendAll(Channel, HeldWire.Sound(id, "hold", clip), true);
             Note("sendhold." + id, "held: sending guitar notes of item " + id + " (" + ___audioSource.clip.name + ")");
         }
         catch (Exception e)
@@ -201,6 +252,8 @@ internal static class HeldSync
         try
         {
             if (!Session.IsInLobby) return;
+            holdClip = null;
+            holdTime = 0f;
             int id = GuitarItem(__instance);
             if (id >= 0) Session.SendAll(Channel, HeldWire.Sound(id, "stop", ""), true);
         }
@@ -217,6 +270,8 @@ internal static class HeldSync
     }
 
     private static int usingItem = -1;
+    private static string holdClip;
+    private static float holdTime;
 
     public static Exception UseFinalizer(Exception __exception)
     {
@@ -321,7 +376,19 @@ internal static class HeldSync
         obj.transform.localScale = Vector3.one;
         Vector3 lossy = bone.lossyScale;
         if (Mathf.Abs(lossy.x) > 1e-4f && Mathf.Abs(lossy.y) > 1e-4f && Mathf.Abs(lossy.z) > 1e-4f) obj.transform.localScale = new Vector3(1f / lossy.x, 1f / lossy.y, 1f / lossy.z);
-        obj.transform.position += bone.position - Center(obj, bone.position);
+        ReadGrip(kit, obj);
+        string placed = "centred";
+        if (kit.HasGrip)
+        {
+            // A long tool: the handle through the fist (the hand bone's z, the bone's x being out of the palm), the head
+            // ahead of the figure, the blade toward the fingers; gripped near the handle's end.
+            Vector3 through = bone.forward;
+            if (Vector3.Dot(through, anim.transform.forward) < 0f) through = -through;
+            obj.transform.rotation = Quaternion.LookRotation(through, bone.up) * Quaternion.Inverse(Quaternion.LookRotation(kit.GripAlong, kit.GripBlade));
+            obj.transform.position += bone.position - obj.transform.TransformPoint(kit.GripAt);
+            placed = "gripped at the handle";
+        }
+        else obj.transform.position += bone.position - Center(obj, bone.position);
         int layer = BodyLayer(anim);
         Layer(obj.transform, layer);
         int shown = 0;
@@ -350,7 +417,7 @@ internal static class HeldSync
                 how = "following bone (switched off under " + Inactive(bone) + ", hung on " + live.name + ")";
             }
         }
-        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " " + how + " " + bone.name + " (centred), bone scale " + lossy.ToString("0.000") + ", layer " + layer + ", "
+        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " " + how + " " + bone.name + " (" + placed + "), bone scale " + lossy.ToString("0.000") + ", layer " + layer + ", "
             + shown + " renderer(s), " + Vector3.Distance(Center(obj, bone.position), bone.position).ToString("0.00") + " m from the hand, active " + obj.activeInHierarchy);
     }
 
@@ -446,6 +513,8 @@ internal static class HeldSync
             p.Source.PlayOneShot(snd.Clip, snd.Volume);
             return;
         }
+        // The same note again within a tenth of a second is a duplicate, not a new pluck: let it ring.
+        if (p.Source.isPlaying && p.Source.clip == snd.Clip && p.Source.time < 0.1f) return;
         p.Source.clip = snd.Clip;
         p.Source.volume = snd.Volume;
         p.Source.Play();
