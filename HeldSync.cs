@@ -54,6 +54,9 @@ internal static class HeldSync
     private static readonly HashSet<int> described = new HashSet<int>();
     private static readonly HashSet<string> noted = new HashSet<string>();
     internal const string Auto = "*";
+    private const ulong MirrorId = 0;
+    private static float nextWatch;
+    private static int watchLines;
     private static bool installed;
 
     public static void Install()
@@ -84,16 +87,27 @@ internal static class HeldSync
         try
         {
             float now = Time.unscaledTime;
-            if (!Session.IsInLobby)
+            bool lobby = Session.IsInLobby;
+            if (!lobby && !Plugin.MirrorOn)
             {
                 if (peers.Count > 0) Reset();
                 return;
             }
             Show();
+            Watch(now);
             if (now < nextCheck) return;
             nextCheck = now + CheckEvery;
             HeldWire.Hand right = Read(true);
             HeldWire.Hand left = Read(false);
+            if (Plugin.MirrorOn)
+            {
+                // Solo test: the mirror puppet holds what you hold.
+                Peer m;
+                if (!peers.TryGetValue(MirrorId, out m)) peers[MirrorId] = m = new Peer();
+                m.Right = right;
+                m.Left = left;
+            }
+            if (!lobby) return;
             bool changed = !right.Same(sentRight) || !left.Same(sentLeft);
             if (!changed && now - sentAt < Resend) return;
             sentRight = right;
@@ -119,24 +133,12 @@ internal static class HeldSync
         GameObject model = item.objectThirdPerson;
         h.ItemId = item.item.ID;
         h.Bone = Auto;
+        // The game never puts an item in the body's hand: its third-person model hangs 0.33 m under the head.
+        // So no grip is sent and the others centre the model on the figure's hand.
         if (model == null) return h;
-        Transform t = model.transform;
         Transform bone = anim.isHuman ? anim.GetBoneTransform(rightHand ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand) : null;
-        float near = bone == null ? -1f : Vector3.Distance(Center(model, t.position), bone.position);
+        float near = bone == null ? -1f : Vector3.Distance(Center(model, model.transform.position), bone.position);
         Describe(h.ItemId, model, rig.transform, near);
-        // Only a model that is visibly in the hand (third person) tells us the grip; otherwise the others centre it.
-        if (bone == null || !model.activeInHierarchy || near < 0f || near > 0.6f) return h;
-        if (t.parent != null && t.IsChildOf(rig.transform))
-        {
-            h.Bone = t.parent.name;
-            Put(h, t.localPosition, t.localRotation, t.localScale);
-            return h;
-        }
-        h.Bone = "";
-        Vector3 ls = bone.lossyScale;
-        Vector3 ms = t.lossyScale;
-        Put(h, bone.InverseTransformPoint(t.position), Quaternion.Inverse(bone.rotation) * t.rotation,
-            new Vector3(ms.x / Mathf.Max(ls.x, 1e-4f), ms.y / Mathf.Max(ls.y, 1e-4f), ms.z / Mathf.Max(ls.z, 1e-4f)));
         return h;
     }
 
@@ -164,13 +166,6 @@ internal static class HeldSync
         kinds.CopyTo(k);
         CoopLog.Log.Info("held: item " + itemId + " third-person model " + path + " active " + model.activeInHierarchy + ", in rig " + model.transform.IsChildOf(rig)
             + ", " + (near < 0f ? "no hand bone" : near.ToString("0.00") + " m from the hand") + ", parts: " + string.Join(",", k));
-    }
-
-    private static void Put(HeldWire.Hand h, Vector3 p, Quaternion q, Vector3 s)
-    {
-        h.Pos[0] = p.x; h.Pos[1] = p.y; h.Pos[2] = p.z;
-        h.Rot[0] = q.x; h.Rot[1] = q.y; h.Rot[2] = q.z; h.Rot[3] = q.w;
-        h.Scale[0] = s.x; h.Scale[1] = s.y; h.Scale[2] = s.z;
     }
 
     private static int GuitarItem(WieldableGuitar g)
@@ -260,6 +255,11 @@ internal static class HeldSync
                 return;
             }
             int itemId;
+            if (HeldWire.ParseSmoke(text, out itemId))
+            {
+                Smoking.Remote(from, itemId);
+                return;
+            }
             string kind, clip;
             if (HeldWire.ParseSound(text, out itemId, out kind, out clip)) Play(from, p, itemId, kind, clip);
         }
@@ -274,7 +274,7 @@ internal static class HeldSync
         List<ulong> gone = null;
         foreach (KeyValuePair<ulong, Peer> pair in peers)
         {
-            if (!Session.Peers.Contains(pair.Key))
+            if (!Session.Peers.Contains(pair.Key) && !(pair.Key == MirrorId && Plugin.MirrorOn))
             {
                 (gone ?? (gone = new List<ulong>())).Add(pair.Key);
                 continue;
@@ -300,8 +300,7 @@ internal static class HeldSync
         built = want;
         Kit kit = KitOf(want.ItemId);
         if (kit == null || kit.Model == null) return;
-        bool auto = want.Bone == Auto;
-        Transform bone = Bone(anim, auto ? "" : want.Bone, rightHand);
+        Transform bone = Bone(anim, "", rightHand);
         if (bone == null)
         {
             Note("nobone." + want.ItemId, "held: no hand bone on the figure for item " + want.ItemId);
@@ -309,22 +308,12 @@ internal static class HeldSync
         }
         obj = UnityEngine.Object.Instantiate(kit.Model, bone);
         obj.name = "Coop held " + want.ItemId;
-        if (auto)
-        {
-            obj.transform.localPosition = Vector3.zero;
-            obj.transform.localRotation = Quaternion.identity;
-            obj.transform.localScale = Vector3.one;
-            Vector3 lossy = bone.lossyScale;
-            if (lossy.x > 1e-4f) obj.transform.localScale = new Vector3(1f / lossy.x, 1f / lossy.y, 1f / lossy.z);
-            obj.transform.position += bone.position - Center(obj, bone.position);
-        }
-        else
-        {
-            obj.transform.localPosition = new Vector3(want.Pos[0], want.Pos[1], want.Pos[2]);
-            Quaternion q = new Quaternion(want.Rot[0], want.Rot[1], want.Rot[2], want.Rot[3]);
-            obj.transform.localRotation = q.x == 0f && q.y == 0f && q.z == 0f && q.w == 0f ? Quaternion.identity : Quaternion.Normalize(q);
-            obj.transform.localScale = new Vector3(want.Scale[0], want.Scale[1], want.Scale[2]);
-        }
+        obj.transform.localPosition = Vector3.zero;
+        obj.transform.localRotation = Quaternion.identity;
+        obj.transform.localScale = Vector3.one;
+        Vector3 lossy = bone.lossyScale;
+        if (Mathf.Abs(lossy.x) > 1e-4f && Mathf.Abs(lossy.y) > 1e-4f && Mathf.Abs(lossy.z) > 1e-4f) obj.transform.localScale = new Vector3(1f / lossy.x, 1f / lossy.y, 1f / lossy.z);
+        obj.transform.position += bone.position - Center(obj, bone.position);
         int layer = BodyLayer(anim);
         Layer(obj.transform, layer);
         int shown = 0;
@@ -335,7 +324,7 @@ internal static class HeldSync
             shown++;
         }
         obj.SetActive(true);
-        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " on bone " + bone.name + (auto ? " (centred)" : " (sender grip)") + ", layer " + layer + ", "
+        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " on bone " + bone.name + " (centred), bone scale " + lossy.ToString("0.000") + ", layer " + layer + ", "
             + shown + " renderer(s), " + Vector3.Distance(Center(obj, bone.position), bone.position).ToString("0.00") + " m from the hand");
     }
 
@@ -469,7 +458,36 @@ internal static class HeldSync
         return kit;
     }
 
-    private static void Strip(GameObject root)
+    // Every 10 s, whether a camera actually draws the held models: tells a hidden model from a misplaced one.
+    private static void Watch(float now)
+    {
+        if (now < nextWatch || watchLines >= 24) return;
+        nextWatch = now + 10f;
+        foreach (KeyValuePair<ulong, Peer> pair in peers)
+        {
+            foreach (GameObject obj in new[] { pair.Value.RightObj, pair.Value.LeftObj })
+            {
+                if (obj == null) continue;
+                Animator anim = Puppet.AnimOf(pair.Key);
+                bool drawn = false, bodyDrawn = false;
+                Bounds b = new Bounds(obj.transform.position, Vector3.zero);
+                int n = 0;
+                foreach (Renderer r in obj.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r.isVisible) drawn = true;
+                    if (n++ == 0) b = r.bounds; else b.Encapsulate(r.bounds);
+                }
+                if (anim != null) foreach (SkinnedMeshRenderer r in anim.GetComponentsInChildren<SkinnedMeshRenderer>(false)) if (r.isVisible) bodyDrawn = true;
+                Transform shell = Puppet.ShellOf(pair.Key);
+                watchLines++;
+                CoopLog.Log.Info("held: watch " + obj.name + (pair.Key == MirrorId ? " on the mirror" : " on " + Session.DisplayName(pair.Key)) + ": active " + obj.activeInHierarchy
+                    + ", drawn by a camera " + drawn + ", figure drawn " + bodyDrawn + ", size " + b.size.ToString("0.00") + " m, world scale " + obj.transform.lossyScale.ToString("0.00")
+                    + ", " + (shell == null ? "no figure" : Vector3.Distance(b.center, shell.position).ToString("0.00") + " m from the figure's feet") + ", layer " + obj.layer);
+            }
+        }
+    }
+
+    internal static void Strip(GameObject root)
     {
         foreach (Joint j in root.GetComponentsInChildren<Joint>(true)) UnityEngine.Object.DestroyImmediate(j);
         foreach (MonoBehaviour mb in root.GetComponentsInChildren<MonoBehaviour>(true)) UnityEngine.Object.DestroyImmediate(mb);
@@ -556,5 +574,6 @@ internal static class HeldSync
         sentLeft = null;
         sentAt = 0f;
         noted.Clear();
+        watchLines = 0;
     }
 }

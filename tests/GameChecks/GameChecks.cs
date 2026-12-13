@@ -147,6 +147,19 @@ class GameChecks
         }
         return published;
     }
+    static void SmokeHooks()
+    {
+        Type stats = game.GetType("PlayerStats"), data = game.GetType("ItemData"), cons = game.GetType("OS.Items.ItemConsumable");
+        Check(stats.GetMethod("UpdateValues", All, null, new[] { data, cons }, null) != null, "PlayerStats.UpdateValues(ItemData, ItemConsumable) exists for the smoking hook");
+        FieldInfo type = cons.GetField("Type", All);
+        Check(type != null && type.FieldType.IsEnum && Enum.IsDefined(type.FieldType, "Smoke"), "ItemConsumable.Type has a Smoke value");
+        FieldInfo fp = game.GetType("ThirdPersonCameraCollision").GetField("firstperson", All);
+        Check(fp != null && fp.FieldType == typeof(bool), "ThirdPersonCameraCollision.firstperson tells first from third person");
+        Check(game.GetType("Item").GetProperty("Prefab", All) != null, "Item.Prefab gives the cigarette model");
+        MethodInfo raise = mod.GetType("Smoking").GetMethod("Raise", All);
+        Check((float)raise.Invoke(null, new object[] { 1.5f }) == 1f && (float)raise.Invoke(null, new object[] { 0f }) == 0f
+            && (float)raise.Invoke(null, new object[] { 3f }) == 0f, "the cigarette is at the mouth mid-drag and down before the exhale");
+    }
     static void Elapsed()
     {
         Type azure = game.GetType("TimeOfDayAzure");
@@ -249,7 +262,7 @@ class GameChecks
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, Guards })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

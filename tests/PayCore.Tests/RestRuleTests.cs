@@ -50,6 +50,9 @@ internal static class RestRuleTests
         r.Pos[1] = 0.05f; r.Rot[3] = 0.7071f; r.Rot[0] = 0.7071f;
         HeldWire.Hand rr, ll;
         Assert(HeldWire.ParseHeld(HeldWire.Held(r, new HeldWire.Hand()), out rr, out ll) && rr.Same(r) && ll.Empty, "a held item round trips");
+        int smoked;
+        Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
+        Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");
         HeldWire.Hand auto = new HeldWire.Hand { ItemId = 12790, Bone = "*" };
         Assert(HeldWire.ParseHeld(HeldWire.Held(auto, null), out rr, out ll) && rr.Bone == "*" && rr.ItemId == 12790 && rr.Scale[0] == 1f, "a centred item round trips");
         Assert(HeldWire.ParseHeld(HeldWire.Held(null, null), out rr, out ll) && rr.Empty && ll.Empty, "empty hands round trip");

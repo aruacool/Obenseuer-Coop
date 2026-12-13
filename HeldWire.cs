@@ -4,6 +4,7 @@ using System.Globalization;
 // Pure: what a player holds, for the other players' view of them.
 //   HELD|<right>;<left>   each hand: -1 (empty) or itemId,bone,px,py,pz,qx,qy,qz,qw,sx,sy,sz
 //   SND|<itemId>|<kind>|<clip>   kind: use (one shot), hold (held note), stop
+//   SMK|<itemId>   the player just smoked this item
 internal static class HeldWire
 {
     internal const int MaxClip = 64;
@@ -50,6 +51,18 @@ internal static class HeldWire
         string[] hands = text.Substring(5).Split(';');
         if (hands.Length != 2) return false;
         return ParseOne(hands[0], out right) && ParseOne(hands[1], out left);
+    }
+
+    internal static string Smoke(int itemId)
+    {
+        return "SMK|" + itemId.ToString(Inv);
+    }
+
+    internal static bool ParseSmoke(string text, out int itemId)
+    {
+        itemId = -1;
+        if (text == null || !text.StartsWith("SMK|", StringComparison.Ordinal) || text.Length > 16) return false;
+        return int.TryParse(text.Substring(4), NumberStyles.Integer, Inv, out itemId) && itemId >= 0;
     }
 
     internal static bool ParseSound(string text, out int itemId, out string kind, out string clip)
