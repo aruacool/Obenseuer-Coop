@@ -612,7 +612,9 @@ internal sealed class PuppetSmoke : MonoBehaviour
             }
             Transform body = anim.transform;
             Vector3 fwd = body.forward, up = body.up, right = body.right;
-            Vector3 mouth = head != null ? head.position + fwd * 0.1f - up * 0.035f : body.position + up * 1.55f + fwd * 0.12f;
+            // The lips: 1.5 cm above the head bone's origin (3.5 cm below put the cigarette under the chin in game). The
+            // hand's pose is measured from here, so it rises with the cigarette and keeps holding it.
+            Vector3 mouth = head != null ? head.position + fwd * 0.1f + up * 0.015f : body.position + up * 1.6f + fwd * 0.12f;
             float w = Smoking.Raise(t);
             if (upper != null && lower != null && hand != null)
             {

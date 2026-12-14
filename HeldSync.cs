@@ -374,6 +374,17 @@ internal static class HeldSync
             Peer p = pair.Value;
             Fit(anim, p.Right, ref p.RightObj, ref p.RightBuilt, true);
             Fit(anim, p.Left, ref p.LeftObj, ref p.LeftBuilt, false);
+            // While the figure smokes, the right hand holds the cigarette at the lips: a tool in that hand is put out of
+            // sight until it is done (following the hand, a crowbar or an axe would go through the face).
+            if (p.RightObj != null)
+            {
+                bool smoking = anim != null && anim.GetComponent<PuppetSmoke>() != null;
+                if (p.RightObj.activeSelf == smoking)
+                {
+                    p.RightObj.SetActive(!smoking);
+                    if (smoking) Note("smokehide." + pair.Key, "held: the right-hand item is hidden while the figure smokes");
+                }
+            }
         }
         if (gone == null) return;
         foreach (ulong id in gone) Forget(id);
