@@ -64,10 +64,11 @@ internal static class HostTravel
             bool probe = DoorTravel();
             bool door = armed ? false : probe;
             if (armed) CoopLog.Log.Info("death: host solo travel armed (" + soloReason + ")" + (probe ? ", ignored the stale door probe" : ""));
-            if (door && ContainerHost.GuestHoldsAny())
+            if (door && !holdGo && ContainerHost.GuestHoldsAny())
             {
-                CoopNotice.Show("hold|container", "A guest is using a container", 5f);
                 GuestSaveHooks.ReleaseDoorLock();
+                if (holdScene == null) HoldForContainers(here, newlevel, newLevelEntrypoint);
+                else CoopNotice.Show("hold|container", "Waiting for the others to close their containers...", 3f);
                 return false;
             }
             bool solo = armed;
@@ -116,12 +117,61 @@ internal static class HostTravel
         }
     }
 
+    private const float ContainerWait = 4f;
+    private const float CraftWait = 12f;
+    private static string holdScene;
+    private static string holdEntry;
+    private static string holdFrom;
+    private static float holdUntil;
+    private static bool holdGo;
+
+    // A guest with a container open used to stop the host at the door ("A guest is using a container") for as long
+    // as it stayed open. Now the guests are asked to close it and the travel goes on once their contents landed, or
+    // after a short wait; a lock still held then is released by the scene change and the guest's copy is put back.
+    private static void HoldForContainers(string here, string scene, string entry)
+    {
+        bool craft;
+        System.Collections.Generic.List<ulong> asked = ContainerHost.FlushGuests(out craft);
+        holdScene = scene;
+        holdEntry = entry;
+        holdFrom = here;
+        holdUntil = Time.realtimeSinceStartup + (craft ? CraftWait : ContainerWait);
+        string names = "";
+        for (int i = 0; i < asked.Count; i++) names += (i > 0 ? ", " : "") + Session.DisplayName(asked[i]);
+        CoopNotice.Show("hold|container", asked.Count > 0 ? "Closing " + names + "'s container before you leave..." : "A guest's craft is finishing, leaving in a moment...", 4f);
+        CoopLog.Log.Info("coop: host travel to " + scene + " waits for " + asked.Count + " guest container(s)" + (craft ? " and a guest craft" : ""));
+    }
+
     public static void Tick()
     {
+        try
+        {
+            if (holdScene == null) return;
+            if (!Session.IsHost || !Session.IsInLobby || GameRefs.AreaId != holdFrom || SaveController.Loading)
+            {
+                holdScene = null;
+                return;
+            }
+            bool clear = !ContainerHost.GuestHoldsAny();
+            if (!clear && Time.realtimeSinceStartup < holdUntil) return;
+            string scene = holdScene;
+            string entry = holdEntry;
+            holdScene = null;
+            CoopLog.Log.Info("coop: host travel to " + scene + " goes on, " + (clear ? "the guest containers are closed" : "a guest container was still held, the scene change releases it"));
+            holdGo = true;
+            try { SaveController.ChangeLevel(scene, string.IsNullOrEmpty(entry) ? "NONE" : entry); }
+            finally { holdGo = false; }
+        }
+        catch (Exception e)
+        {
+            holdScene = null;
+            CoopLog.Once("HostTravel.Tick", e);
+        }
     }
 
     private static void OnLoadingDone()
     {
         soloUntil = 0f;
+        holdScene = null;
     }
 }

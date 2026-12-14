@@ -8,7 +8,7 @@ using UnityEngine;
 
 internal static partial class FreeRoam
 {
-    private const string Channel = "world";
+    internal const string Channel = "world";
     private const string BigAreaPrefix = "Open Sewer ";
     private const float GotoWait = 100f;
     private const float FollowTimeout = 120f;

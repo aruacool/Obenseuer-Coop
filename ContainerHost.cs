@@ -215,6 +215,31 @@ internal static partial class ContainerHost
         return false;
     }
 
+    // Before the host leaves through a door: the guests with a container open here are asked to close it (the same
+    // CFLUSH a guest area holder sends), so their contents land before the scene goes. Returns the players asked and
+    // whether a guest's craft holds a station (a craft is not closed, it ends by itself in about 10 s).
+    public static List<ulong> FlushGuests(out bool craft)
+    {
+        craft = false;
+        List<ulong> asked = new List<ulong>();
+        if (!Active) return asked;
+        string here = GameRefs.AreaId;
+        foreach (KeyValuePair<string, Held> pair in locks)
+        {
+            Held held = pair.Value;
+            if (held.HostOwned || held.Holder == 0UL) continue;
+            if (held.Craft)
+            {
+                craft = true;
+                continue;
+            }
+            if (asked.Contains(held.Holder)) continue;
+            asked.Add(held.Holder);
+            if (here != null) Session.Send(held.Holder, FreeRoam.Channel, "CFLUSH|" + here, true);
+        }
+        return asked;
+    }
+
     public static bool HoldCraft(string key, string scene, ulong holder)
     {
         if (key == null || scene == null) return false;
