@@ -169,7 +169,8 @@ class GameChecks
         Check(manu.GetMethod("Craft", All, null, Type.EmptyTypes, null) != null && manu.GetMethod("StartSpeedUpTime", All) != null && manu.GetField("craftsInProgresses", All) != null && manu.GetField("RequirePlayer", All) != null, "manufacturing craft members exist for the craft pace");
         Check(proc.GetMethod("ProcessStarted", All, null, new[] { typeof(int) }, null) != null && proc.GetField("process", All) != null, "manufacturingProcess timer members exist");
         Check(timerT.GetField("remainingInSeconds", All) != null && timerT.GetField("timeInSeconds", All) != null && game.GetType("TimeOfDayAzure").GetField("dayLenghtInMinutes", All) != null, "craft timer fields exist");
-        Check(game.GetType("WaitingUISimple").GetMethod("SetEndTime", All) != null && game.GetType("ManufacturingPanelUI").GetField("waitingUI", All) != null, "the crafting waiting screen can be pointed at the cut end");
+        Type mh = game.GetType("PlayerStatsMentalHealth");
+        Check(mh.GetField("currentStatus", All) != null && mh.GetField("mentalHealthTarget", All) != null && mh.GetField("mentalHealthChangeRate", All) != null && mh.GetField("effectiveMentalHealth", All) != null, "mental health fields exist for the effects log");
         Type saving = game.GetType("SavingUI");
         Check(saving.GetMethod("ShowSavingUI", All, null, new[] { typeof(bool) }, null) != null && saving.GetMethod("HideSavingUI", All, null, Type.EmptyTypes, null) != null
             && saving.GetField("savingUI", All) != null && saving.GetField("savingUIFullScreen", All) != null && saving.GetField("instance", All) != null, "the saving screen members exist for the speed guard");

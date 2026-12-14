@@ -9,7 +9,8 @@ using UnityEngine;
 // 10 s, and any other machine finishes when you wait or sleep it out. Co-op never speeds the clock for crafting, so a
 // craft took its whole game time in real time and its station stayed taken. Here every timed craft (manufacturing
 // crafts and manufacturingProcess runs) is cut to the game seconds that pass in 10 real seconds, and the host running
-// a guest's craft gets no speed-up or waiting screen of its own.
+// a guest's craft gets no speed-up or waiting screen of its own. The game's speed-up view is skipped in co-op, so the
+// crafting panel and its progress stay in view.
 internal static class CraftPace
 {
     private static readonly FieldInfo InProgress = AccessTools.Field(typeof(manufacturing), "craftsInProgresses");
@@ -59,12 +60,6 @@ internal static class CraftPace
                 if (timer == null) continue;
                 Cut(timer, tod, __instance.name);
             }
-            // The game set its waiting screen's end to the full craft time; point it at the cut end, so it counts the
-            // real remaining game minutes down while the clock runs at its normal pace.
-            ManufacturingPanel panel = ManufacturingPanel.instance;
-            WaitingUISimple wait = panel == null || panel.manufacturingPanelUI == null ? null : panel.manufacturingPanelUI.waitingUI;
-            if (wait != null && CraftingBase.currentCraftingBase == __instance && list.Count > 0 && list[0] != null && list[0].timer != null && tod.currentTimeAndDay != null)
-                wait.SetEndTime(tod.currentTimeAndDay.TotalSeconds + (ulong)Math.Max(0, list[0].timer.remainingInSeconds));
         }
         catch (Exception e)
         {
@@ -97,9 +92,11 @@ internal static class CraftPace
         if (told++ < 30) CoopLog.Log.Info("coop: craft on " + where + " cut from " + before + " to " + after + " game seconds (about " + CraftPaceMath.RealSeconds + " real seconds, the clock does not move)");
     }
 
-    // The host running a guest's craft is not the one at the station: no speed-up request, no waiting screen.
+    // In co-op the clock is never sped for crafting, so the game's speed-up view only hid the crafting panel behind a
+    // waiting clock that barely moved (opening a station with a craft running did it too) until the craft was done.
+    // Skipped: the panel and its progress bars stay in view, and the host running a guest's craft shows nothing.
     public static bool SpeedPrefix()
     {
-        return !(Session.IsInLobby && CraftHost.InHostRun);
+        return !Session.IsInLobby;
     }
 }

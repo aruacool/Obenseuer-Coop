@@ -57,6 +57,7 @@ internal static class EffectWatch
                 return;
             }
             Stall(now, stats);
+            Mood(now, stats);
             HashSet<string> now2 = new HashSet<string>();
             foreach (PlayerStatsConditions.BaseHealthCondition c in stats.conditions.activeConditions)
             {
@@ -112,6 +113,33 @@ internal static class EffectWatch
         }
         // The icons follow the stats even while the tick is stalled.
         stats.BarUpdate();
+    }
+
+    private static readonly System.Reflection.FieldInfo MhCurrent = HarmonyLib.AccessTools.Field(typeof(PlayerStatsMentalHealth), "currentStatus");
+    private static readonly System.Reflection.FieldInfo MhTarget = HarmonyLib.AccessTools.Field(typeof(PlayerStatsMentalHealth), "mentalHealthTarget");
+    private static readonly System.Reflection.FieldInfo MhRate = HarmonyLib.AccessTools.Field(typeof(PlayerStatsMentalHealth), "mentalHealthChangeRate");
+    private static readonly System.Reflection.FieldInfo MhEffective = HarmonyLib.AccessTools.Field(typeof(PlayerStatsMentalHealth), "effectiveMentalHealth");
+    private static float nextMood;
+    private static string lastMood;
+    private static int moodLines;
+
+    // Mental health moves its current value toward a target, per game second (PlayerStats.DeltaSeconds); the
+    // difficulty can switch it off. Logged once a minute when it changed, so a stuck value shows in the log.
+    private static void Mood(float now, PlayerStats stats)
+    {
+        if (now < nextMood || moodLines >= 120) return;
+        nextMood = now + 60f;
+        PlayerStatsMentalHealth mh = stats.mentalHealth;
+        if (mh == null || MhCurrent == null || MhTarget == null) return;
+        float cur = (float)MhCurrent.GetValue(mh), target = (float)MhTarget.GetValue(mh);
+        float rate = MhRate == null ? -1f : (float)MhRate.GetValue(mh), eff = MhEffective == null ? -1f : (float)MhEffective.GetValue(mh);
+        DifficultyController dc = DifficultyController.instance;
+        bool off = dc != null && dc.currentDifficultyInfo != null && dc.currentDifficultyInfo.mentalHealthDisabled;
+        string text = "mental health " + cur.ToString("0.00") + " heading to " + target.ToString("0.00") + " (rate " + rate.ToString("0.###") + " a game minute, effective " + eff.ToString("0.00") + (off ? ", switched off by the difficulty" : "") + ")";
+        if (text == lastMood) return;
+        lastMood = text;
+        moodLines++;
+        CoopLog.Log.Info("effects: " + text + "; seconds since the stats last ticked " + (lastDelta < 0f ? "?" : (now - lastDelta).ToString("0")));
     }
 
     private static string Join(HashSet<string> set)
