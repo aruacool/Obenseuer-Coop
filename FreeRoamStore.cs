@@ -144,6 +144,7 @@ internal static partial class FreeRoam
             have.Gen = note.Gen;
             have.Seq = note.Seq;
             storedAt[scene] = Time.unscaledTime;
+            hostTook.Remove(scene);
             CoopLog.Log.Info("coop: stored " + scene + " (" + data.Length + " bytes) from guest " + peer);
             if (CoopDebug.On("auth")) CoopDebug.Event("auth", "blob stored " + scene, scene + " from " + peer + " gen " + Num(note.Gen) + " seq " + Num(note.Seq));
             if (waitScene == scene) waitDone = true;
@@ -272,7 +273,7 @@ internal static partial class FreeRoam
             string stored = StoredScene(level);
             if (stored == null) return;
             string target = Path.Combine(slot, level + WorldShip.SceneSuffix);
-            if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(stored)) return;
+            if (File.Exists(target) && !GuestCopyCurrent(level) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(stored)) return;
             File.Copy(stored, target, true);
             CopySidecar(stored, target);
             CoopLog.Log.Info("coop: the host loads " + level + " from the guest's stored copy");
@@ -288,9 +289,22 @@ internal static partial class FreeRoam
         string own = Path.Combine(folder, scene + WorldShip.SceneSuffix);
         bool hasOwn = File.Exists(own);
         string stored = StoredScene(scene);
-        if (stored == null) return hasOwn ? own : null;
-        if (!hasOwn) return stored;
-        return File.GetLastWriteTimeUtc(stored) > File.GetLastWriteTimeUtc(own) ? stored : own;
+        string pick;
+        string why;
+        if (stored == null) { pick = hasOwn ? own : null; why = "no guest copy is stored"; }
+        else if (!hasOwn) { pick = stored; why = "the host has no save of it"; }
+        else if (string.Equals(scene, GameRefs.AreaId, StringComparison.Ordinal)) { pick = own; why = "the host is there now"; }
+        else if (GuestCopyCurrent(scene)) { pick = stored; why = "a guest's copy stored this session, the host has not been there since"; }
+        else { pick = File.GetLastWriteTimeUtc(stored) > File.GetLastWriteTimeUtc(own) ? stored : own; why = "the newer file"; }
+        if (pick != null) CoopLog.Log.Info("coop: " + scene + " is sent from " + (pick == stored ? "the guest's stored copy" : "the host's own save") + " (" + new FileInfo(pick).Length + " bytes, " + why + ")");
+        return pick;
+    }
+
+    // A guest's copy stored this session is the latest state of that area until the host walks in again. File times
+    // cannot tell: the host's save keeps its own older copy of every area, in two autosave slots.
+    private static bool GuestCopyCurrent(string scene)
+    {
+        return storedAt.ContainsKey(scene) && !hostTook.Contains(scene);
     }
 
     private static string StoredScene(string scene)
@@ -306,7 +320,10 @@ internal static partial class FreeRoam
             string old = StoreDirOld();
             if (old != null && !string.Equals(old, slot, StringComparison.OrdinalIgnoreCase)) Pick(Path.Combine(old, name), ref best, ref bestGen, ref bestSeq);
         }
-        if (best != null && bestGen > 0 && bestGen < Gen(scene) && storedAt.ContainsKey(scene)) return null;
+        // A guest's copy older than the area's generation is only outdated when the host itself took the area after it.
+        // The generation also moves when the last player leaves, and dropping the copy then sent the host's old save
+        // (an area's loot back, the food on a stove gone).
+        if (best != null && bestGen > 0 && bestGen < Gen(scene) && hostTook.Contains(scene)) return null;
         return best;
     }
 

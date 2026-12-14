@@ -85,6 +85,7 @@ internal static partial class FreeRoam
             hostHere = here;
             Bump(hostLeft);
             Bump(here);
+            if (here != null && storedAt.ContainsKey(here)) hostTook.Add(here);
         }
         foreach (System.Collections.Generic.KeyValuePair<string, System.Collections.Generic.List<ulong>> pair in arrivals)
         {

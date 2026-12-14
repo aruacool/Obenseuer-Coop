@@ -67,6 +67,7 @@ internal static partial class FreeRoam
         areas.Clear();
         arrivals.Clear();
         storedAt.Clear();
+        hostTook.Clear();
         holders.Clear();
         heardAt.Clear();
         holdGen.Clear();
@@ -282,6 +283,8 @@ internal static partial class FreeRoam
     }
 
     private static readonly System.Collections.Generic.Dictionary<string, float> storedAt = new System.Collections.Generic.Dictionary<string, float>();
+    // Areas the host walked into after a guest's copy of them was stored: from then on the host's own save is newer.
+    private static readonly System.Collections.Generic.HashSet<string> hostTook = new System.Collections.Generic.HashSet<string>();
 
     private static readonly System.Collections.Generic.List<Trip> trips = new System.Collections.Generic.List<Trip>();
 
