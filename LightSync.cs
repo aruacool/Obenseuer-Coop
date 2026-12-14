@@ -137,7 +137,8 @@ internal static class LightSync
             }
             if (now - p.At > Stale) { p.Hand = null; p.Head = null; }
             Animator anim = Puppet.AnimOf(pair.Key);
-            Transform hand = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
+            // The game holds a hand flashlight in the left (secondary) hand only.
+            Transform hand = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.LeftHand) ?? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
             Transform head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
             Quaternion aim = anim == null ? Quaternion.identity : Quaternion.Euler(p.Pitch, anim.transform.eulerAngles.y, 0f);
             Vector3 fwd = aim * Vector3.forward;

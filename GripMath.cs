@@ -56,6 +56,56 @@ internal static class GripMath
         return true;
     }
 
+    // Where a fist closes, in the hand bone's own space (its origin is the wrist), from where the index, middle and pinky
+    // knuckles and the thumb root sit in that space: three quarters of the way from the wrist to the knuckles, pushed out
+    // of the palm. The palm is the side the thumb root lies on, so the rule fits both hands however their bones are
+    // mirrored. False when the knuckles do not span a hand (then FallbackPalm is used).
+    internal const float PalmReach = 0.75f;
+    internal const float PalmDepth = 0.02f;
+    internal static readonly float[] FallbackPalm = { 0f, 0.075f, 0f };
+
+    internal static bool Palm(float[] index, float[] middle, float[] pinky, float[] thumb, out float[] at)
+    {
+        at = null;
+        if (index == null || pinky == null || thumb == null) return false;
+        float[] k = middle == null
+            ? new[] { (index[0] + pinky[0]) * 0.5f, (index[1] + pinky[1]) * 0.5f, (index[2] + pinky[2]) * 0.5f }
+            : new[] { (index[0] + middle[0] + pinky[0]) / 3f, (index[1] + middle[1] + pinky[1]) / 3f, (index[2] + middle[2] + pinky[2]) / 3f };
+        float[] fingers = Unit(k);
+        float[] across = Unit(new[] { pinky[0] - index[0], pinky[1] - index[1], pinky[2] - index[2] });
+        if (fingers == null || across == null) return false;
+        float[] n = Unit(new[]
+        {
+            fingers[1] * across[2] - fingers[2] * across[1],
+            fingers[2] * across[0] - fingers[0] * across[2],
+            fingers[0] * across[1] - fingers[1] * across[0],
+        });
+        if (n == null) return false;
+        float side = n[0] * thumb[0] + n[1] * thumb[1] + n[2] * thumb[2];
+        if (Math.Abs(side) < 1e-4f) return false;
+        if (side < 0f) n = new[] { -n[0], -n[1], -n[2] };
+        at = new float[3];
+        for (int i = 0; i < 3; i++) at[i] = k[i] * PalmReach + n[i] * PalmDepth;
+        return true;
+    }
+
+    // The game's third-person models of some tools are wrong: the crowbar's shows an axe, the pickaxe's has no mesh. Their
+    // first-person models hold the real one. Use the first-person meshes when the third-person model has none, or none
+    // of the meshes the first-person model shows.
+    internal static bool UseFirstPerson(ICollection<string> third, ICollection<string> first)
+    {
+        if (first == null || first.Count == 0) return false;
+        if (third == null || third.Count == 0) return true;
+        foreach (string name in first) if (third.Contains(name)) return false;
+        return true;
+    }
+
+    private static float[] Unit(float[] v)
+    {
+        float len = (float)Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        return len < 1e-6f ? null : new[] { v[0] / len, v[1] / len, v[2] / len };
+    }
+
     private sealed class Slice
     {
         public int N;

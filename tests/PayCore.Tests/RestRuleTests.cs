@@ -92,6 +92,26 @@ internal static class RestRuleTests
         for (int i = 0; i < 8; i++) box.Add(new[] { (i & 1) * 0.3f, ((i >> 1) & 1) * 0.25f, ((i >> 2) & 1) * 0.2f });
         GripMath.Grip none;
         Assert(!GripMath.Find(box, out none) && !GripMath.Find(null, out none), "a squat item has no grip (it is held by the middle)");
+        // The puppet's right hand as measured in game (hand-bone space, origin at the wrist).
+        float[] index = { -0.007f, 0.096f, 0.029f }, middle = { -0.008f, 0.099f, 0.006f }, pinky = { 0.006f, 0.096f, -0.033f }, thumb = { 0.012f, 0.028f, 0.024f };
+        float[] palm;
+        Assert(GripMath.Palm(index, middle, pinky, thumb, out palm) && Math.Abs(palm[0] - 0.02f) < 0.006f && Math.Abs(palm[1] - 0.075f) < 0.005f && Math.Abs(palm[2]) < 0.008f,
+            "the grip sits in the palm, toward the fingers and out to the thumb's side, not at the wrist");
+        foreach (int axis in new[] { 0, 1, 2 })
+        {
+            Func<float[], float[]> mirror = v => { float[] m = (float[])v.Clone(); m[axis] = -m[axis]; return m; };
+            float[] mirrored;
+            Assert(GripMath.Palm(mirror(index), mirror(middle), mirror(pinky), mirror(thumb), out mirrored)
+                && Math.Abs(mirrored[0] - mirror(palm)[0]) < 1e-5f && Math.Abs(mirrored[1] - mirror(palm)[1]) < 1e-5f && Math.Abs(mirrored[2] - mirror(palm)[2]) < 1e-5f,
+                "a mirrored hand (the left one) gets the mirrored grip, whichever axis its bones are mirrored on (" + axis + ")");
+        }
+        Assert(GripMath.Palm(index, null, pinky, thumb, out palm) && Math.Abs(palm[1] - 0.072f) < 0.005f, "without a middle knuckle the grip still sits in the palm");
+        Assert(!GripMath.Palm(index, middle, null, thumb, out palm) && !GripMath.Palm(index, middle, pinky, null, out palm) && !GripMath.Palm(index, index, index, thumb, out palm),
+            "a hand without its pinky, thumb, or with every knuckle in one place has no palm (the fallback is used)");
+        Assert(GripMath.UseFirstPerson(new[] { "axe_001" }, new[] { "crowbar" }) && GripMath.UseFirstPerson(new string[0], new[] { "pickaxe_001" }),
+            "a third-person model showing another tool, or no mesh, is replaced by the first-person meshes");
+        Assert(!GripMath.UseFirstPerson(new[] { "axe_001" }, new[] { "axe_001" }) && !GripMath.UseFirstPerson(new[] { "a", "b" }, new[] { "c", "b" }) && !GripMath.UseFirstPerson(new string[0], new string[0]),
+            "a third-person model sharing a mesh with the first-person one, or no first-person mesh at all, is kept");
         // A 48-minute day: 30 game seconds pass each real second, so a craft is cut to 300 game seconds (10 real seconds).
         Assert(CraftPaceMath.GameSecondsIn(10f, 48f) == 300 && CraftPaceMath.Cut(3 * 3600, 48f) == 300, "a three-hour craft is cut to the game time of 10 real seconds");
         Assert(CraftPaceMath.Cut(120, 48f) == 120 && CraftPaceMath.Cut(3600, 0f) == 3600 && CraftPaceMath.Cut(3600, float.NaN) == 3600, "a short craft or an unknown day length is left alone");

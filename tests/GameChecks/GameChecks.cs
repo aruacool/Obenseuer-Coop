@@ -156,7 +156,12 @@ class GameChecks
         FieldInfo fp = game.GetType("ThirdPersonCameraCollision").GetField("firstperson", All);
         Check(fp != null && fp.FieldType == typeof(bool), "ThirdPersonCameraCollision.firstperson tells first from third person");
         Check(game.GetType("Item").GetProperty("Prefab", All) != null, "Item.Prefab gives the cigarette model");
-        Type flash = game.GetType("WieldableItem.Flashlight");
+        Type itemStack = game.GetType("ItemStack"), slotCtl = game.GetType("SlotController");
+        Check(data.GetField("stack", All) != null && data.GetField("slotController", All) != null && slotCtl != null && slotCtl.GetField("itemStack", All) != null
+            && itemStack.GetField("itemReference", All) != null && itemStack.GetField("itemId", All) != null, "the smoked item is found through ItemData.stack / slotController.itemStack and their item reference");
+        Type handItem = game.GetType("PlayerHandItems+IPlayerHandItem");
+        Check(handItem != null && handItem.GetProperty("fullyEquipped", All) != null && handItem.GetProperty("objectFirstPerson", All) != null && handItem.GetProperty("objectThirdPerson", All) != null,
+            "hand items have fullyEquipped (a drawn flashlight) and first- and third-person models");        Type flash = game.GetType("WieldableItem.Flashlight");
         FieldInfo on = flash.GetField("on", All), slot = flash.GetField("slotType", All);
         Check(on != null && on.FieldType == typeof(bool) && slot != null && slot.FieldType.IsEnum && Enum.IsDefined(slot.FieldType, "Head"), "Flashlight.on and slotType (Head) exist for the light sync");
         Type storage = game.GetType("Storage"), multi = game.GetType("LightTurnOffOnMultiState"), candle = game.GetType("CandleLight"), set = game.GetType("LightsON"), listener = game.GetType("PowerGridListener");

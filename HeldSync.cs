@@ -133,7 +133,19 @@ internal static class HeldSync
         GameObject rig = GameRefs.LocalRig;
         if (items == null || anim == null || rig == null) return h;
         PlayerHandItems.IPlayerHandItem item = rightHand ? items.righthandItem : items.lefthandItem;
-        if (item == null || item.item == null || !item.equipped) return h;
+        if (item == null) return h;
+        string hand = rightHand ? "right" : "left";
+        if (item.item == null)
+        {
+            Note("skip." + hand + ".noitem", "held: your " + hand + " hand holds a " + item.GetType().Name + " with no item, it is not shown");
+            return h;
+        }
+        // Drawn: a tool sets equipped; a flashlight never does, its fullyEquipped is set while it is up and lit.
+        if (!item.equipped && !item.fullyEquipped)
+        {
+            Note("skip." + hand + "." + item.item.ID, "held: your " + hand + " hand item " + item.item.ID + " (" + item.GetType().Name + ") is put away (equipped False, fully equipped False), it is not shown until drawn");
+            return h;
+        }
         GameObject model = item.objectThirdPerson;
         h.ItemId = item.item.ID;
         h.Bone = Auto;
@@ -186,6 +198,8 @@ internal static class HeldSync
         }
     }
 
+    // The middle of what a model draws, in world space. Plain meshes are measured from their own bounds, which also holds
+    // while the model is switched off (it is placed under a switched-off bone).
     private static Vector3 Center(GameObject root, Vector3 fallback)
     {
         bool any = false;
@@ -193,8 +207,22 @@ internal static class HeldSync
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
         {
             if (r is ParticleSystemRenderer) continue;
-            if (!any) { b = r.bounds; any = true; }
-            else b.Encapsulate(r.bounds);
+            MeshFilter mf = r is MeshRenderer ? r.GetComponent<MeshFilter>() : null;
+            if (mf != null && mf.sharedMesh == null) continue;
+            if (mf == null)
+            {
+                if (!any) { b = r.bounds; any = true; }
+                else b.Encapsulate(r.bounds);
+                continue;
+            }
+            Bounds m = mf.sharedMesh.bounds;
+            Matrix4x4 to = mf.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 p = to.MultiplyPoint3x4(m.center + Vector3.Scale(m.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                else b.Encapsulate(p);
+            }
         }
         return any ? b.center : fallback;
     }
@@ -369,26 +397,35 @@ internal static class HeldSync
             Note("nobone." + want.ItemId, "held: no hand bone on the figure for item " + want.ItemId);
             return;
         }
-        obj = UnityEngine.Object.Instantiate(kit.Model, bone);
-        obj.name = "Coop held " + want.ItemId;
-        obj.transform.localPosition = Vector3.zero;
+        // A pivot in the palm, turned like the bone, its scale cancelling the bone's: the item under it keeps its own
+        // proportions however it is turned (scaled on the bone itself, a turned item was stretched along the wrong axes).
+        string palmFrom;
+        Vector3 palm = PalmOf(bone, anim, rightHand, out palmFrom);
+        obj = new GameObject("Coop held " + want.ItemId);
+        obj.transform.SetParent(bone, false);
+        obj.transform.localPosition = palm;
         obj.transform.localRotation = Quaternion.identity;
-        obj.transform.localScale = Vector3.one;
         Vector3 lossy = bone.lossyScale;
         if (Mathf.Abs(lossy.x) > 1e-4f && Mathf.Abs(lossy.y) > 1e-4f && Mathf.Abs(lossy.z) > 1e-4f) obj.transform.localScale = new Vector3(1f / lossy.x, 1f / lossy.y, 1f / lossy.z);
-        ReadGrip(kit, obj);
+        GameObject model = UnityEngine.Object.Instantiate(kit.Model, obj.transform);
+        model.name = "model " + want.ItemId;
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one;
+        ReadGrip(kit, model);
+        Vector3 grip = obj.transform.position;
         string placed = "centred";
         if (kit.HasGrip)
         {
-            // A long tool: the handle through the fist (the hand bone's z, the bone's x being out of the palm), the head
-            // ahead of the figure, the blade toward the fingers; gripped near the handle's end.
+            // A long tool: the handle through the fist (the hand bone's z), the head ahead of the figure, the blade toward
+            // the fingers; gripped near the handle's end.
             Vector3 through = bone.forward;
             if (Vector3.Dot(through, anim.transform.forward) < 0f) through = -through;
-            obj.transform.rotation = Quaternion.LookRotation(through, bone.up) * Quaternion.Inverse(Quaternion.LookRotation(kit.GripAlong, kit.GripBlade));
-            obj.transform.position += bone.position - obj.transform.TransformPoint(kit.GripAt);
+            model.transform.rotation = Quaternion.LookRotation(through, bone.up) * Quaternion.Inverse(Quaternion.LookRotation(kit.GripAlong, kit.GripBlade));
+            model.transform.position += grip - model.transform.TransformPoint(kit.GripAt);
             placed = "gripped at the handle";
         }
-        else obj.transform.position += bone.position - Center(obj, bone.position);
+        else model.transform.position += grip - Center(model, grip);
         int layer = BodyLayer(anim);
         Layer(obj.transform, layer);
         int shown = 0;
@@ -417,8 +454,51 @@ internal static class HeldSync
                 how = "following bone (switched off under " + Inactive(bone) + ", hung on " + live.name + ")";
             }
         }
-        Note("fit." + want.ItemId, "held: showing item " + want.ItemId + " " + how + " " + bone.name + " (" + placed + "), bone scale " + lossy.ToString("0.000") + ", layer " + layer + ", "
-            + shown + " renderer(s), " + Vector3.Distance(Center(obj, bone.position), bone.position).ToString("0.00") + " m from the hand, active " + obj.activeInHierarchy);
+        Note("fit." + want.ItemId + "." + (rightHand ? "R" : "L"), "held: showing item " + want.ItemId + " " + how + " " + bone.name + " (" + placed + ", grip point " + palm.ToString("0.000") + " in the hand from " + palmFrom
+            + "), bone scale " + lossy.ToString("0.000") + ", item world scale " + model.transform.lossyScale.ToString("0.00") + ", layer " + layer + ", " + shown + " renderer(s), "
+            + Vector3.Distance(Center(obj, bone.position), bone.position).ToString("0.00") + " m from the hand, active " + obj.activeInHierarchy);
+    }
+
+    private static readonly string[] Knuckles = { "f_index.01", "f_middle.01", "f_pinky.01", "thumb.01" };
+
+    // The grip point in the hand bone's own space: in the palm, from where the figure's knuckles and thumb root sit
+    // (the bone's origin is the wrist). By bone name first (the game's bodies use these), else the humanoid finger bones.
+    private static Vector3 PalmOf(Transform bone, Animator anim, bool rightHand, out string from)
+    {
+        float[][] at = new float[4][];
+        Transform[] found = new Transform[4];
+        foreach (Transform t in bone.GetComponentsInChildren<Transform>(true))
+        {
+            for (int i = 0; i < Knuckles.Length; i++)
+            {
+                if (found[i] == null && t.name.StartsWith(Knuckles[i], StringComparison.Ordinal)) found[i] = t;
+            }
+        }
+        from = "knuckle bones";
+        if (found[0] == null || found[2] == null || found[3] == null)
+        {
+            from = "humanoid finger bones";
+            if (anim != null && anim.isHuman)
+            {
+                found[0] = anim.GetBoneTransform(rightHand ? HumanBodyBones.RightIndexProximal : HumanBodyBones.LeftIndexProximal);
+                found[1] = anim.GetBoneTransform(rightHand ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal);
+                found[2] = anim.GetBoneTransform(rightHand ? HumanBodyBones.RightLittleProximal : HumanBodyBones.LeftLittleProximal);
+                found[3] = anim.GetBoneTransform(rightHand ? HumanBodyBones.RightThumbProximal : HumanBodyBones.LeftThumbProximal);
+            }
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            if (found[i] == null) continue;
+            Vector3 p = bone.InverseTransformPoint(found[i].position);
+            at[i] = new[] { p.x, p.y, p.z };
+        }
+        float[] palm;
+        if (!GripMath.Palm(at[0], at[1], at[2], at[3], out palm))
+        {
+            from = "a fixed guess (no finger bones found)";
+            palm = GripMath.FallbackPalm;
+        }
+        return new Vector3(palm[0], palm[1], palm[2]);
     }
 
     // The bone itself when it is switched on, else its nearest switched-on parent (the bone when there is none).
@@ -545,15 +625,32 @@ internal static class HeldSync
             {
                 PlayerHandItems.IPlayerHandItem hand = wield.GetComponent<PlayerHandItems.IPlayerHandItem>();
                 GameObject third = hand == null ? null : hand.objectThirdPerson;
+                GameObject first = hand == null ? null : hand.objectFirstPerson;
+                List<MeshFilter> firstMeshes = ShownMeshes(first);
+                List<MeshFilter> thirdMeshes = ShownMeshes(third);
+                List<string> thirdNames = Names(thirdMeshes);
                 if (third != null)
+                {
+                    foreach (SkinnedMeshRenderer s in third.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        if (s.sharedMesh != null && s.sharedMesh.vertexCount > 0 && !thirdNames.Contains(s.sharedMesh.name)) thirdNames.Add(s.sharedMesh.name);
+                    }
+                }
+                if (GripMath.UseFirstPerson(thirdNames, Names(firstMeshes)))
+                {
+                    kit.Model = FromMeshes(firstMeshes, first.transform, itemId);
+                    CoopLog.Log.Info("held: item " + itemId + "'s third-person model shows " + (thirdNames.Count == 0 ? "no mesh" : string.Join(",", thirdNames.ToArray()))
+                        + ", its first-person mesh " + string.Join(",", Names(firstMeshes).ToArray()) + " is shown instead");
+                }
+                else if (third != null)
                 {
                     kit.Model = UnityEngine.Object.Instantiate(third, holder.transform);
                     kit.Model.name = "Coop held model " + itemId;
                     Strip(kit.Model);
                     // A flashlight's own light would shine always; LightSync lights it only while it is on.
                     if (LightSync.IsFlashlight(wield)) foreach (Light l in kit.Model.GetComponentsInChildren<Light>(true)) UnityEngine.Object.DestroyImmediate(l);
-                    kit.Model.SetActive(true);
                 }
+                if (kit.Model != null) kit.Model.SetActive(true);
                 foreach (MonoBehaviour mb in wield.GetComponentsInChildren<MonoBehaviour>(true)) Sounds(mb, kit.Sounds, 0);
             }
             finally
@@ -567,6 +664,77 @@ internal static class HeldSync
             CoopLog.Once("HeldSync.Kit", e);
         }
         return kit;
+    }
+
+    // The meshes a model shows: switched on (below its root, which the game switches with the camera), drawn, with
+    // vertices, and only the first level of detail.
+    private static List<MeshFilter> ShownMeshes(GameObject root)
+    {
+        List<MeshFilter> list = new List<MeshFilter>();
+        if (root == null) return list;
+        foreach (MeshFilter mf in root.GetComponentsInChildren<MeshFilter>(true))
+        {
+            Mesh m = mf.sharedMesh;
+            if (m == null || m.vertexCount == 0) continue;
+            MeshRenderer r = mf.GetComponent<MeshRenderer>();
+            if (r == null || !r.enabled) continue;
+            int lod = m.name.LastIndexOf("_LOD", StringComparison.OrdinalIgnoreCase);
+            int level;
+            if (lod >= 0 && int.TryParse(m.name.Substring(lod + 4), out level) && level > 0) continue;
+            bool on = true;
+            for (Transform t = mf.transform; t != null && t != root.transform; t = t.parent) if (!t.gameObject.activeSelf) { on = false; break; }
+            if (on) list.Add(mf);
+        }
+        return list;
+    }
+
+    private static List<string> Names(List<MeshFilter> meshes)
+    {
+        List<string> names = new List<string>();
+        foreach (MeshFilter mf in meshes) if (!names.Contains(mf.sharedMesh.name)) names.Add(mf.sharedMesh.name);
+        return names;
+    }
+
+    // A plain model of the given meshes, placed as they sit under root: no scripts, physics or animation to strip.
+    private static GameObject FromMeshes(List<MeshFilter> meshes, Transform root, int itemId)
+    {
+        GameObject model = new GameObject("Coop held model " + itemId);
+        model.transform.SetParent(holder.transform, false);
+        Matrix4x4 toRoot = root.worldToLocalMatrix;
+        Bounds size = new Bounds();
+        bool any = false;
+        foreach (MeshFilter mf in meshes)
+        {
+            Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
+            GameObject part = new GameObject(mf.name);
+            part.transform.SetParent(model.transform, false);
+            part.transform.localPosition = m.GetColumn(3);
+            part.transform.localRotation = m.rotation;
+            part.transform.localScale = m.lossyScale;
+            part.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+            part.AddComponent<MeshRenderer>().sharedMaterials = mf.GetComponent<MeshRenderer>().sharedMaterials;
+            Bounds b = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 p = m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                if (!any) { size = new Bounds(p, Vector3.zero); any = true; }
+                else size.Encapsulate(p);
+            }
+        }
+        // A first-person rig can carry a unit scale (centimetres): a hand tool is between 5 cm and 3 m long.
+        float longest = Mathf.Max(size.size.x, Mathf.Max(size.size.y, size.size.z));
+        float f = longest > 3f ? 0.01f : longest > 0f && longest < 0.05f ? 100f : 1f;
+        if (f != 1f && longest * f >= 0.05f && longest * f <= 3f)
+        {
+            foreach (Transform part in model.transform)
+            {
+                part.localPosition *= f;
+                part.localScale *= f;
+            }
+            longest *= f;
+        }
+        CoopLog.Log.Info("held: item " + itemId + " built from " + meshes.Count + " first-person mesh(es), " + longest.ToString("0.00") + " m long");
+        return model;
     }
 
     // Every 10 s, whether a camera actually draws the held models: tells a hidden model from a misplaced one.
@@ -592,7 +760,8 @@ internal static class HeldSync
                 Transform shell = Puppet.ShellOf(pair.Key);
                 watchLines++;
                 CoopLog.Log.Info("held: watch " + obj.name + (pair.Key == MirrorId ? " on the mirror" : " on " + Session.DisplayName(pair.Key)) + ": active " + obj.activeInHierarchy
-                    + ", drawn by a camera " + drawn + ", figure drawn " + bodyDrawn + ", size " + b.size.ToString("0.00") + " m, world scale " + obj.transform.lossyScale.ToString("0.00")
+                    + ", drawn by a camera " + drawn + ", figure drawn " + bodyDrawn + ", size " + b.size.ToString("0.00") + " m, item world scale "
+                    + (obj.transform.childCount > 0 ? obj.transform.GetChild(0) : obj.transform).lossyScale.ToString("0.00")
                     + ", " + (shell == null ? "no figure" : Vector3.Distance(b.center, shell.position).ToString("0.00") + " m from the figure's feet") + ", layer " + obj.layer);
             }
         }

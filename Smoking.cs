@@ -31,7 +31,8 @@ internal static class Smoking
         Harmony harmony = new Harmony(Plugin.PluginGuid + ".smoke");
         try
         {
-            harmony.Patch(AccessTools.Method(typeof(PlayerStats), "UpdateValues", new[] { typeof(ItemData), typeof(ItemConsumable) }), postfix: new HarmonyMethod(typeof(Smoking), "UsedPostfix"));
+            harmony.Patch(AccessTools.Method(typeof(PlayerStats), "UpdateValues", new[] { typeof(ItemData), typeof(ItemConsumable) }),
+                prefix: new HarmonyMethod(typeof(Smoking), "UsedPrefix"), postfix: new HarmonyMethod(typeof(Smoking), "UsedPostfix"));
             CoopLog.Log.Info("coop: smoking animation installed");
         }
         catch (Exception e)
@@ -41,12 +42,41 @@ internal static class Smoking
         }
     }
 
-    public static void UsedPostfix(ItemData __0, ItemConsumable __1)
+    // The item is read before the game runs its effects. ItemData.stack.itemId is often never filled in (-1): the game
+    // itself goes by the stack's item reference (ItemData.item), and the slot's own stack is the last resort.
+    public static void UsedPrefix(ItemData __0, ItemConsumable __1, out int __state)
+    {
+        __state = -1;
+        try
+        {
+            if (__1 == null || __1.Type != ItemConsumable.ConsumableType.Smoke || __0 == null) return;
+            __state = UsedId(__0);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("Smoking.UsedPrefix", e);
+        }
+    }
+
+    private static int UsedId(ItemData d)
+    {
+        ItemStack[] stacks = { d.stack, d.slotController == null ? null : d.slotController.itemStack };
+        foreach (ItemStack s in stacks)
+        {
+            if (s == null) continue;
+            Item item = s.itemReference == null ? null : s.itemReference.Item;
+            if (item != null && item.ID > 0) return item.ID;
+            if (s.itemId > 0) return s.itemId;
+        }
+        return -1;
+    }
+
+    public static void UsedPostfix(ItemData __0, ItemConsumable __1, int __state)
     {
         try
         {
-            if (__1 == null || __1.Type != ItemConsumable.ConsumableType.Smoke || __0 == null || __0.stack == null) return;
-            int id = __0.stack.itemId;
+            if (__1 == null || __1.Type != ItemConsumable.ConsumableType.Smoke || __0 == null) return;
+            int id = __state > 0 ? __state : UsedId(__0);
             Kind kind = KindOf(id);
             Tell("smoking: you used item " + id + " (" + kind + ")" + (kind == Kind.None ? ", not shown" : ""));
             if (kind == Kind.None) return;
