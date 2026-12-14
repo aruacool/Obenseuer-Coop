@@ -556,7 +556,7 @@ internal sealed class PuppetSmoke : MonoBehaviour
     private Animator anim;
     private GameObject cig;
     private Transform ember;
-    private Transform upper, lower, hand, head;
+    private Transform upper, lower, hand, head, finger;
     private ParticleSystem wisp;
     private Smoking.Kind kind;
     private float t;
@@ -574,6 +574,7 @@ internal sealed class PuppetSmoke : MonoBehaviour
             lower = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
             hand = anim.GetBoneTransform(HumanBodyBones.RightHand);
             head = anim.GetBoneTransform(HumanBodyBones.Head);
+            finger = anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
         }
         if (cig != null)
         {
@@ -613,7 +614,15 @@ internal sealed class PuppetSmoke : MonoBehaviour
             Vector3 fwd = body.forward, up = body.up, right = body.right;
             Vector3 mouth = head != null ? head.position + fwd * 0.1f - up * 0.035f : body.position + up * 1.55f + fwd * 0.12f;
             float w = Smoking.Raise(t);
-            if (upper != null && lower != null && hand != null) Reach(upper, lower, hand, mouth + fwd * 0.07f + right * 0.03f - up * 0.04f, w, right);
+            if (upper != null && lower != null && hand != null)
+            {
+                // The wrist below and in front of the lips, a little to the right, the elbow down and out to the side;
+                // then the hand turned so its fingers reach the lips (a wrist at the lips had the hand over the face).
+                Reach(upper, lower, hand, mouth + fwd * 0.09f + right * 0.05f - up * 0.10f, w, right * 0.6f - up - fwd * 0.2f);
+                Vector3 fingers = finger != null ? finger.position - hand.position : hand.position - lower.position;
+                if (fingers.sqrMagnitude > 1e-6f)
+                    hand.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(fingers, mouth + fwd * 0.02f - hand.position), w) * hand.rotation;
+            }
             if (cig != null)
             {
                 float show = Smoking.Smooth(t / 0.3f) * (1f - Smoking.Smooth((t - (Smoking.Length - 0.5f)) / 0.5f));
@@ -643,21 +652,27 @@ internal sealed class PuppetSmoke : MonoBehaviour
         }
     }
 
-    // Two-bone reach: bend the elbow to the distance, then swing the upper arm at the target; w blends it in.
-    private static void Reach(Transform a, Transform b, Transform c, Vector3 target, float w, Vector3 bendAxis)
+    // Two-bone reach with a pole: the elbow goes where the arm's lengths allow, on the pole's side of the shoulder-target
+    // line (down and out, so it neither folds across the chest nor sinks into the torso); the upper arm points at that
+    // elbow, then the forearm at the target. w blends it in.
+    private static void Reach(Transform a, Transform b, Transform c, Vector3 target, float w, Vector3 pole)
     {
         if (w <= 0.001f) return;
         float lab = (b.position - a.position).magnitude, lcb = (c.position - b.position).magnitude;
         if (lab < 1e-3f || lcb < 1e-3f) return;
-        float lat = Mathf.Clamp((target - a.position).magnitude, 0.02f, (lab + lcb) * 0.999f);
-        Vector3 ba = a.position - b.position, bc = c.position - b.position;
-        float cur = Vector3.Angle(ba, bc);
-        float want = Mathf.Acos(Mathf.Clamp((lab * lab + lcb * lcb - lat * lat) / (2f * lab * lcb), -1f, 1f)) * Mathf.Rad2Deg;
-        Vector3 n = Vector3.Cross(ba, bc);
-        if (n.sqrMagnitude < 1e-8f) n = bendAxis;
-        b.rotation = Quaternion.AngleAxis((want - cur) * w, n.normalized) * b.rotation;
-        Quaternion swing = Quaternion.FromToRotation(c.position - a.position, target - a.position);
-        a.rotation = Quaternion.Slerp(Quaternion.identity, swing, w) * a.rotation;
+        Vector3 to = target - a.position;
+        float dist = to.magnitude;
+        if (dist < 1e-3f) return;
+        Vector3 dir = to / dist;
+        dist = Mathf.Clamp(dist, Mathf.Abs(lab - lcb) + 1e-3f, (lab + lcb) * 0.999f);
+        float along = (lab * lab + dist * dist - lcb * lcb) / (2f * dist);
+        float side = Mathf.Sqrt(Mathf.Max(0f, lab * lab - along * along));
+        Vector3 bend = pole - dir * Vector3.Dot(pole, dir);
+        if (bend.sqrMagnitude < 1e-6f) bend = Vector3.Cross(dir, Vector3.up);
+        if (bend.sqrMagnitude < 1e-6f) bend = Vector3.Cross(dir, Vector3.right);
+        Vector3 elbow = a.position + dir * along + bend.normalized * side;
+        a.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(b.position - a.position, elbow - a.position), w) * a.rotation;
+        b.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(c.position - b.position, target - b.position), w) * b.rotation;
     }
 
     public void Finish()

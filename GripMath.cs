@@ -16,7 +16,86 @@ internal static class GripMath
         public float[] Blade;  // unit, across Along, toward the side the head reaches out to
     }
 
+    // The box along the model's own axes first (the axe and the sledgehammer are found this way). A tool lying tilted in
+    // its model fails that box, so then the same is tried along the points' principal axes and turned back.
     internal static bool Find(IList<float[]> points, out Grip grip)
+    {
+        if (FindBox(points, out grip)) return true;
+        float[][] axes;
+        if (points == null || points.Count < 8 || !Principal(points, out axes)) return false;
+        List<float[]> turned = new List<float[]>(points.Count);
+        foreach (float[] p in points) turned.Add(new[] { Dot(p, axes[0]), Dot(p, axes[1]), Dot(p, axes[2]) });
+        Grip g;
+        if (!FindBox(turned, out g)) return false;
+        grip = new Grip { At = Back(g.At, axes), Along = Back(g.Along, axes), Blade = Back(g.Blade, axes) };
+        return true;
+    }
+
+    private static float Dot(float[] a, float[] b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+    private static float[] Back(float[] v, float[][] axes)
+    {
+        float[] r = new float[3];
+        for (int k = 0; k < 3; k++) r[k] = v[0] * axes[0][k] + v[1] * axes[1][k] + v[2] * axes[2][k];
+        return r;
+    }
+
+    // Three orthonormal axes, the first along the points' greatest spread, the second along the greatest spread across it.
+    private static bool Principal(IList<float[]> points, out float[][] axes)
+    {
+        axes = null;
+        double[] mean = new double[3];
+        foreach (float[] p in points) for (int k = 0; k < 3; k++) mean[k] += p[k];
+        for (int k = 0; k < 3; k++) mean[k] /= points.Count;
+        double[,] c = new double[3, 3];
+        foreach (float[] p in points)
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++) c[i, j] += (p[i] - mean[i]) * (p[j] - mean[j]);
+        double[] e1 = Dominant(c, null);
+        if (e1 == null) return false;
+        double[] e2 = Dominant(c, e1);
+        if (e2 == null) return false;
+        double[] e3 = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
+        axes = new[] { ToFloat(e1), ToFloat(e2), ToFloat(e3) };
+        return true;
+    }
+
+    private static float[] ToFloat(double[] v) { return new[] { (float)v[0], (float)v[1], (float)v[2] }; }
+
+    // Power iteration on the spread matrix, kept across `not` when given.
+    private static double[] Dominant(double[,] c, double[] not)
+    {
+        double[] v = null;
+        double best = -1;
+        for (int s = 0; s < 3; s++)
+        {
+            double[] cand = { c[0, s], c[1, s], c[2, s] };
+            if (not != null) Remove(cand, not);
+            double n = cand[0] * cand[0] + cand[1] * cand[1] + cand[2] * cand[2];
+            if (n > best) { best = n; v = cand; }
+        }
+        for (int it = 0; it < 100; it++)
+        {
+            double len = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            if (len < 1e-12) return null;
+            for (int k = 0; k < 3; k++) v[k] /= len;
+            double[] w = new double[3];
+            for (int i = 0; i < 3; i++) w[i] = c[i, 0] * v[0] + c[i, 1] * v[1] + c[i, 2] * v[2];
+            if (not != null) Remove(w, not);
+            v = w;
+        }
+        double l = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (l < 1e-12) return null;
+        return new[] { v[0] / l, v[1] / l, v[2] / l };
+    }
+
+    private static void Remove(double[] v, double[] axis)
+    {
+        double d = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+        for (int k = 0; k < 3; k++) v[k] -= d * axis[k];
+    }
+
+    private static bool FindBox(IList<float[]> points, out Grip grip)
     {
         grip = new Grip();
         if (points == null || points.Count < 8) return false;

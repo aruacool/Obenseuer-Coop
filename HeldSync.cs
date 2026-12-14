@@ -639,7 +639,7 @@ internal static class HeldSync
                 if (GripMath.UseFirstPerson(thirdNames, Names(firstMeshes)))
                 {
                     kit.Model = FromMeshes(firstMeshes, first.transform, itemId);
-                    CoopLog.Log.Info("held: item " + itemId + "'s third-person model shows " + (thirdNames.Count == 0 ? "no mesh" : string.Join(",", thirdNames.ToArray()))
+                    CoopLog.Log.Info("held: item " + itemId + "'s third-person model shows " + (thirdNames.Count == 0 ? "no drawn mesh" :string.Join(",", thirdNames.ToArray()))
                         + ", its first-person mesh " + string.Join(",", Names(firstMeshes).ToArray()) + " is shown instead");
                 }
                 else if (third != null)
@@ -700,7 +700,12 @@ internal static class HeldSync
     {
         GameObject model = new GameObject("Coop held model " + itemId);
         model.transform.SetParent(holder.transform, false);
-        Matrix4x4 toRoot = root.worldToLocalMatrix;
+        // In the frame of the biggest mesh, not the first-person rig's: there the tool lies tilted, and its box in the
+        // model's space is no longer long and thin (the pickaxe and crowbar were then held by the middle).
+        MeshFilter main = meshes[0];
+        foreach (MeshFilter mf in meshes) if (mf.sharedMesh.vertexCount > main.sharedMesh.vertexCount) main = mf;
+        Quaternion mainTurn = (root.worldToLocalMatrix * main.transform.localToWorldMatrix).rotation;
+        Matrix4x4 toRoot = Matrix4x4.Rotate(Quaternion.Inverse(mainTurn)) * root.worldToLocalMatrix;
         Bounds size = new Bounds();
         bool any = false;
         foreach (MeshFilter mf in meshes)

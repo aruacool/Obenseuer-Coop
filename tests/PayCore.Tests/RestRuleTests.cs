@@ -92,6 +92,32 @@ internal static class RestRuleTests
         for (int i = 0; i < 8; i++) box.Add(new[] { (i & 1) * 0.3f, ((i >> 1) & 1) * 0.25f, ((i >> 2) & 1) * 0.2f });
         GripMath.Grip none;
         Assert(!GripMath.Find(box, out none) && !GripMath.Find(null, out none), "a squat item has no grip (it is held by the middle)");
+        // A pickaxe lying tilted in its model, as the first-person copy did (0.71 m handle along y, a 0.34 m crossbar head
+        // at +y), turned 50 degrees about z and 35 about x: its axis-aligned box is no longer long and thin.
+        var pick = new System.Collections.Generic.List<float[]>();
+        for (int i = 0; i <= 40; i++) { float y = -0.355f + 0.71f * i / 40f; pick.Add(new[] { 0.015f, y, 0.015f }); pick.Add(new[] { -0.015f, y, -0.015f }); }
+        for (int i = 0; i <= 20; i++) { float x = -0.17f + 0.34f * i / 20f; pick.Add(new[] { x, 0.33f, 0.02f }); pick.Add(new[] { x, 0.35f, -0.02f }); }
+        double az = 50 * Math.PI / 180, ax = 35 * Math.PI / 180;
+        Func<float[], float[]> tilt = p =>
+        {
+            double x1 = p[0] * Math.Cos(az) - p[1] * Math.Sin(az), y1 = p[0] * Math.Sin(az) + p[1] * Math.Cos(az), z1 = p[2];
+            return new[] { (float)x1, (float)(y1 * Math.Cos(ax) - z1 * Math.Sin(ax)), (float)(y1 * Math.Sin(ax) + z1 * Math.Cos(ax)) };
+        };
+        var tilted = new System.Collections.Generic.List<float[]>();
+        foreach (float[] p in pick) tilted.Add(tilt(p));
+        float[] tmn = { 9f, 9f, 9f }, tmx = { -9f, -9f, -9f };
+        foreach (float[] p in tilted) for (int k = 0; k < 3; k++) { tmn[k] = Math.Min(tmn[k], p[k]); tmx[k] = Math.Max(tmx[k], p[k]); }
+        float[] text = { tmx[0] - tmn[0], tmx[1] - tmn[1], tmx[2] - tmn[2] };
+        Array.Sort(text);
+        Assert(text[2] < GripMath.MinRatio * text[1], "the tilted pickaxe's box is not long and thin (so the box test alone fails)");
+        GripMath.Grip pickGrip, tiltGrip;
+        Assert(GripMath.Find(pick, out pickGrip) && pickGrip.Along[1] == 1f && Math.Abs(pickGrip.At[1] + 0.284f) < 0.002f, "an upright pickaxe is gripped near the handle's end, pointing at its head");
+        float[] wantAt = tilt(pickGrip.At), wantAlong = tilt(pickGrip.Along);
+        Assert(GripMath.Find(tilted, out tiltGrip)
+            && Math.Abs(tiltGrip.At[0] - wantAt[0]) < 0.02f && Math.Abs(tiltGrip.At[1] - wantAt[1]) < 0.02f && Math.Abs(tiltGrip.At[2] - wantAt[2]) < 0.02f
+            && tiltGrip.Along[0] * wantAlong[0] + tiltGrip.Along[1] * wantAlong[1] + tiltGrip.Along[2] * wantAlong[2] > 0.99f
+            && Math.Abs(tiltGrip.Blade[0] * tiltGrip.Along[0] + tiltGrip.Blade[1] * tiltGrip.Along[1] + tiltGrip.Blade[2] * tiltGrip.Along[2]) < 0.01f,
+            "a tilted long tool is still gripped at the handle end and points at its head (principal axes)");
         // The puppet's right hand as measured in game (hand-bone space, origin at the wrist).
         float[] index = { -0.007f, 0.096f, 0.029f }, middle = { -0.008f, 0.099f, 0.006f }, pinky = { 0.006f, 0.096f, -0.033f }, thumb = { 0.012f, 0.028f, 0.024f };
         float[] palm;
