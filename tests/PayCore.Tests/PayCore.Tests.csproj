@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
     <Compile Include="../../ProfileReceipts.cs" />
+    <Compile Include="../../LaunchArgs.cs" />
     <Compile Include="../../RenovationLedger.cs" />
     <Compile Include="../../TenementWire.cs" />
     <Compile Include="../../RentWire.cs" />

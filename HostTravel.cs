@@ -68,7 +68,6 @@ internal static class HostTravel
             {
                 GuestSaveHooks.ReleaseDoorLock();
                 if (holdScene == null) HoldForContainers(here, newlevel, newLevelEntrypoint);
-                else CoopNotice.Show("hold|container", "Waiting for the others to close their containers...", 3f);
                 return false;
             }
             bool solo = armed;
@@ -125,6 +124,11 @@ internal static class HostTravel
     private static float holdUntil;
     private static bool holdGo;
 
+    internal static bool Holding
+    {
+        get { return holdScene != null; }
+    }
+
     // A guest with a container open used to stop the host at the door ("A guest is using a container") for as long
     // as it stayed open. Now the guests are asked to close it and the travel goes on once their contents landed, or
     // after a short wait; a lock still held then is released by the scene change and the guest's copy is put back.
@@ -136,9 +140,6 @@ internal static class HostTravel
         holdEntry = entry;
         holdFrom = here;
         holdUntil = Time.realtimeSinceStartup + (craft ? CraftWait : ContainerWait);
-        string names = "";
-        for (int i = 0; i < asked.Count; i++) names += (i > 0 ? ", " : "") + Session.DisplayName(asked[i]);
-        CoopNotice.Show("hold|container", asked.Count > 0 ? "Closing " + names + "'s container before you leave..." : "A guest's craft is finishing, leaving in a moment...", 4f);
         CoopLog.Log.Info("coop: host travel to " + scene + " waits for " + asked.Count + " guest container(s)" + (craft ? " and a guest craft" : ""));
     }
 

@@ -56,6 +56,13 @@ internal static partial class MainMenuButton
     private static RectTransform lobbyRoot;
     private static Rect lastBounds;
     private static int lastCount;
+    private static bool openOnInvite;
+
+    internal static void OpenOnInvite()
+    {
+        if (GameRefs.LocalPlayer != null) return;
+        openOnInvite = true;
+    }
 
     public static void Init()
     {
@@ -96,6 +103,12 @@ internal static partial class MainMenuButton
             }
             if (menu == attached && panel != null)
             {
+                if (openOnInvite && !panel.activeSelf && menu.currentMenu == MainMenu.CurrentWindow.Main)
+                {
+                    openOnInvite = false;
+                    CoopLog.Log.Info("Multiplayer panel opened for the Steam invite");
+                    OpenPanel();
+                }
                 if (panel.activeSelf)
                 {
                     FitPanel();

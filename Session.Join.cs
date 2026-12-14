@@ -64,8 +64,10 @@ internal static partial class Session
         {
             CoopLog.Log.Info("host " + (inWorld ? "is in " + parts[2] : "is not in a world") + ", build " + parts[3] + ", saves off " + savesOff);
         }
+        bool cameIn = inWorld && !hostInWorld;
         hostInWorld = inWorld;
         hostSavesOff = savesOff;
+        if (cameIn) ArmAutoJoin();
         hostScene = parts[2];
         hostBuild = parts[3];
         if (six) TimerScale.FromHost(parts[5]);

@@ -98,6 +98,10 @@ internal static class RestRuleTests
         Assert(PausePolicy.StuckAtZero(true, true, false, false, false, 2f), "a co-op game at speed 0 for no reason is put back to running");
         Assert(!PausePolicy.StuckAtZero(true, true, true, false, false, 9f) && !PausePolicy.StuckAtZero(true, true, false, true, false, 9f) && !PausePolicy.StuckAtZero(true, true, false, false, true, 9f)
             && !PausePolicy.StuckAtZero(false, true, false, false, false, 9f) && !PausePolicy.StuckAtZero(true, true, false, false, false, 0.5f), "the shared pause, loading, saving, solo play and a brief 0 are left alone");
+        Assert(LaunchArgs.LobbyFrom(new[] { "Obenseuer.exe", "+connect_lobby", "109775241234567890" }) == 109775241234567890UL
+            && LaunchArgs.LobbyFrom(new[] { "x", "+connect_lobby 109775241234567891" }) == 109775241234567891UL, "a Steam invite launch names its lobby, as one argument or two");
+        Assert(LaunchArgs.LobbyFrom(new[] { "x" }) == 0UL && LaunchArgs.LobbyFrom(new[] { "x", "+connect_lobby" }) == 0UL && LaunchArgs.LobbyFrom(new[] { "x", "+connect_lobby", "abc" }) == 0UL
+            && LaunchArgs.LobbyFrom(null) == 0UL, "a plain launch or a broken lobby id joins nothing");
         int smoked;
         Assert(HeldWire.ParseSmoke(HeldWire.Smoke(11570), out smoked) && smoked == 11570, "a smoke round trips");
         Assert(!HeldWire.ParseSmoke("SMK|-1", out smoked) && !HeldWire.ParseSmoke("SMK|x", out smoked) && !HeldWire.ParseSmoke("SND|1|use|a", out smoked), "bad smokes are refused");

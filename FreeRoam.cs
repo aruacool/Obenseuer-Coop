@@ -107,17 +107,21 @@ internal static partial class FreeRoam
         return peers.Count;
     }
 
+    // A trip of this machine is being asked of the host or held; TravelBar shows it under the crosshair.
+    internal static bool TravelWaiting
+    {
+        get { return gotoScene != null || doorAt >= 0f || waitScene != null || voteGo != null; }
+    }
+
     public static bool GuestDoor(string scene, string entry)
     {
         if (!GuestSession.Loaded || GuestSession.Following)
         {
-            CoopNotice.Show("roam|busy", "Still travelling, try the door again in a moment", 4f);
             CoopLog.Log.Info("coop: guest travel to " + scene + " waits: " + (GuestSession.Loaded ? "a trip is still running" : "the world is still loading"));
             return false;
         }
         if (!doorFlushed && doorAt >= 0f)
         {
-            CoopNotice.Show("roam|flush", "Letting the others close their containers...", 2f);
             return false;
         }
         if (!doorFlushed && doorAt < 0f && FlushFollowers() > 0)
@@ -142,7 +146,6 @@ internal static partial class FreeRoam
         if (!Session.Send(Session.HostId, Channel, text, true)) GotoFailed("the request could not be sent to the host");
         else
         {
-            CoopNotice.Show("roam|going", "Travelling to " + scene + "...", 6f);
             CoopLog.Log.Info("coop: guest travel to " + scene + " (" + entry + ") asked of the host");
         }
         return false;
@@ -344,10 +347,8 @@ internal static partial class FreeRoam
         if (waitScene != null)
         {
             GuestSaveHooks.ReleaseDoorLock();
-            CoopNotice.Show("roam|hold", "Still getting " + waitScene + " from the guest there...", 4f);
             return false;
         }
-        if (!solo && here != null && scene.StartsWith(BigAreaPrefix, StringComparison.Ordinal)) Vote(scene, entry, Session.PeersInArea(here));
         if (door && Session.PeersInArea(scene).Count > 0)
         {
             ulong holder = HolderOf(scene) != 0UL ? HolderOf(scene) : Session.PeersInArea(scene)[0];
@@ -357,7 +358,6 @@ internal static partial class FreeRoam
             waitUntil = Time.realtimeSinceStartup + HoldWait;
             Session.Send(holder, Channel, "SCENEREQ|" + scene, true);
             GuestSaveHooks.ReleaseDoorLock();
-            CoopNotice.Show("roam|hold", "Getting " + scene + " from the guest there...", 5f);
             CoopLog.Log.Info("coop: host travel to " + scene + " waits for the live copy from guest " + holder);
             return false;
         }

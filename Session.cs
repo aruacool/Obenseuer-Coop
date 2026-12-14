@@ -14,7 +14,7 @@ internal static partial class Session
     private const float HostStale = 6f;
     private const int MaxTextLength = 64;
     private const float AutoJoinRetry = 2f;
-    private const float AutoJoinTimeout = 30f;
+    private const float AutoJoinWindow = 15f;
     private const float JoinAnswerTimeout = 20f;
     private const float WorldSendTimeout = 90f;
     public const int MaxMembers = 4;
@@ -39,13 +39,18 @@ internal static partial class Session
     private static bool invited;
     private static float invitedAt;
     private static float lastAutoJoinAt;
+    private static float autoStart = -1f;
+    private static ulong launchLobby;
     private static string worldId = "";
     private static string worldIdOwner = "";
     private static readonly Queue<ulong> joinQueue = new Queue<ulong>();
 
     public static void Init()
     {
-        Lobby.JoinRequested += id => { invited = true; invitedAt = Time.unscaledTime; Join(id); };
+        Lobby.JoinRequested += OnInvite;
+        try { launchLobby = LaunchArgs.LobbyFrom(Environment.GetCommandLineArgs()); }
+        catch (Exception e) { CoopLog.Once("Session.LaunchArgs", e); }
+        if (launchLobby != 0UL) CoopLog.Log.Info("coop: the game was started from a Steam invite to lobby " + launchLobby);
         Lobby.MemberLeft += OnMemberLeft;
         Lobby.MemberLeft += PowerSync.OnMemberLeft;
         Lobby.OwnerChanged += OnOwnerChanged;
@@ -59,6 +64,7 @@ internal static partial class Session
         SkipStall();
         MenuTick();
         ReleaseOnMenu();
+        LaunchTick();
         AutoJoinTick();
         HostReloadTick();
         JoinPendingTick();
@@ -522,13 +528,53 @@ internal static partial class Session
         screen.LoadLevel("Main Menu", false, false);
     }
 
+    // A Steam invite (in game, or the launch that one started) joins the lobby and opens the lobby panel at once.
+    private static void OnInvite(ulong id)
+    {
+        invited = true;
+        invitedAt = Time.unscaledTime;
+        autoStart = -1f;
+        Join(id);
+        MainMenuButton.OpenOnInvite();
+    }
+
+    private static void LaunchTick()
+    {
+        if (launchLobby == 0UL || MainMenu.Instance == null || !Steam.IsReady) return;
+        ulong id = launchLobby;
+        launchLobby = 0UL;
+        if (Lobby.Status != LobbyStatus.Offline)
+        {
+            CoopLog.Log.Info("coop: the launch invite to lobby " + id + " was skipped, already " + Lobby.Status);
+            return;
+        }
+        CoopLog.Log.Info("coop: joining lobby " + id + " from the launch invite");
+        OnInvite(id);
+    }
+
+    // A guest waiting in the lobby on the main menu joins on its own once the host is in a world, from an invite or
+    // when the host loads in. It asks again after a refusal (the host may still be settling) for 15 s, then stops.
+    private static void ArmAutoJoin()
+    {
+        if (!IsGuest || MainMenu.Instance == null || worldReceived || GuestSession.InHostWorld || GuestSession.Active || joinPending || invited) return;
+        invited = true;
+        invitedAt = Time.unscaledTime;
+        autoStart = -1f;
+        CoopLog.Log.Info("coop: the host is in a world, joining it automatically");
+    }
+
     private static void AutoJoinTick()
     {
         if (hostReload) return;
-        if (!invited || !IsGuest) return;
-        if (worldReceived || GuestSession.InHostWorld)
+        if (!invited || !IsGuest)
+        {
+            autoStart = -1f;
+            return;
+        }
+        if (worldReceived || GuestSession.InHostWorld || JoinAccepted)
         {
             invited = false;
+            autoStart = -1f;
             return;
         }
         if (MainMenu.Instance == null)
@@ -539,14 +585,22 @@ internal static partial class Session
         }
         if (!HostInWorld)
         {
-            if (Time.unscaledTime - invitedAt < AutoJoinTimeout) return;
-            invited = false;
-            notice = "The host is not in a world yet. Open the co-op menu to join.";
-            CoopLog.Log.Info("coop: the auto join gave up after " + AutoJoinTimeout + " s, the host is not in a world");
+            autoStart = -1f;
             return;
         }
-        if (Time.unscaledTime - lastAutoJoinAt < AutoJoinRetry) return;
-        lastAutoJoinAt = Time.unscaledTime;
+        float now = Time.unscaledTime;
+        if (autoStart < 0f) autoStart = now;
+        if (now - autoStart > AutoJoinWindow)
+        {
+            invited = false;
+            autoStart = -1f;
+            if (joinPending) ClearJoinPending();
+            notice = "Could not join " + DisplayName(HostId) + "'s world within " + (int)AutoJoinWindow + " s. Press Join world to try again.";
+            CoopLog.Log.Info("coop: the auto join gave up after " + AutoJoinWindow + " s of the host being in a world");
+            return;
+        }
+        if (joinPending || now - lastAutoJoinAt < AutoJoinRetry) return;
+        lastAutoJoinAt = now;
         string block = JoinBlock();
         if (block.Length > 0)
         {
@@ -555,7 +609,7 @@ internal static partial class Session
             CoopLog.Log.Info("coop: the auto join is blocked: " + block);
             return;
         }
-        if (JoinWorld()) invited = false;
+        JoinWorld();
     }
 
     private static void AutoJoinNotice(string text)
