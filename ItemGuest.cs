@@ -195,14 +195,17 @@ internal static partial class ItemGuest
         }
     }
 
-    public static bool InvokeActionsPrefix()
+    // Holding interact uses an item where it lies. A respawning one is this player's own copy, so the game does it;
+    // anything else belongs to the area's authority and is picked up instead.
+    public static bool InvokeActionsPrefix(CollectibleItem piece)
     {
         bool shared = Shared;
         try
         {
             if (GuestGate.Block(GuestGate.KindItem)) return false;
-            if (!shared) return true;
-            Notify("Pick it up first to use it in co-op");
+            if (!shared || LocalLoot(piece)) return true;
+            CoopLog.Log.Info("coop: held use of " + piece.name + " turned into a pickup, it belongs to the area");
+            piece.PerformPickup();
             return false;
         }
         catch (Exception e)

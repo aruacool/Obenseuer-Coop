@@ -276,6 +276,20 @@ class GameChecks
         foreach (string name in new[] { "TriggerSuccess", "TriggerFailure" })
             Check(game.GetType("Keypad").GetMethod(name, All, null, Type.EmptyTypes, null) != null, "Keypad." + name + " is still there");
     }
+    static void Tenement()
+    {
+        Check(Call("TenementParts", "Target") != null, "the building rebuild still takes the arguments it is guarded by");
+        foreach (string[] screen in (string[][])mod.GetType("DeadPanels").GetField("Screens", All).GetValue(null))
+        {
+            Type panel = game.GetType(screen[0]);
+            FieldInfo station = panel == null ? null : panel.GetField(screen[1], All);
+            Check(station != null && game.GetType("GameController").BaseType.IsAssignableFrom(station.FieldType) && panel.GetMethod("ForceExit", All, null, Type.EmptyTypes, null) != null, screen[0] + " keeps its station in " + screen[1]);
+        }
+        foreach (string list in (string[])mod.GetType("DeadPanels").GetField("Holds", All).GetValue(null)) Has("GameController", list, null);
+        Check(game.GetType("CollectibleItem").GetMethod("InvokeActions", All, null, Type.EmptyTypes, null) != null, "held use still goes through InvokeActions");
+        Has("CollectibleItem", "amount", typeof(int));
+        Check(game.GetType("WaitingController").GetMethod("Sleep", All, null, new[] { typeof(int) }, null).ReturnType == typeof(bool), "WaitingController.Sleep(seconds) is still there");
+    }
     static void Menus()
     {
         Check((string)Call("GroupTalkPrompt","Clean","Malone\nPetronis")=="Malone Petronis","invite names stay on one line");
@@ -309,7 +323,7 @@ class GameChecks
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse, Tenement })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

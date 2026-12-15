@@ -64,7 +64,7 @@ internal static class GuestGate
         float at;
         if (nextNoticeAt.TryGetValue(kind, out at) && now < at) return;
         nextNoticeAt[kind] = now + NoticeRepeat;
-        CoopLog.Log.Info("coop: blocked guest " + kind);
+        CoopLog.Log.Info("coop: blocked guest " + kind + ": " + text);
         Notifications panel = Notifications.instance;
         if (panel == null)
         {

@@ -53,6 +53,7 @@ internal static class TenementState
             harmony.Patch(load, prefix: new HarmonyMethod(typeof(TenementState), "LoadPrefix"));
             harmony.Patch(progress, prefix: new HarmonyMethod(typeof(TenementState), "ProgressPrefix"));
             harmony.Patch(evictions, prefix: new HarmonyMethod(typeof(TenementState), "EvictionPrefix"));
+            TenementParts.Install(harmony);
             Watch(harmony, typeof(TenementController), "StartUpgrade", new[] { typeof(TenementUpgradeProgress), typeof(bool) });
             Watch(harmony, typeof(TenementController), "OnUpgradeDone", new[] { typeof(TenementUpgradeProgress) });
             Watch(harmony, typeof(TenementController), "RentApartment", new[] { typeof(TenementResident), typeof(TenementApartment), typeof(float), typeof(bool) });
@@ -387,13 +388,14 @@ internal static class TenementState
             return;
         }
         applying = true;
+        TenementParts.Begin();
         bool ok;
         try { ok = SaveData.Apply(controller, inbox.PendingJson); }
         finally { applying = false; }
         if (!ok) { Fail("the game could not safely load the received state"); return; }
         int received = inbox.Applied();
         Ack(received, true);
-        CoopLog.Log.Debug("tenement.state", "applied host tenement state " + received);
+        CoopLog.Log.Info("coop: applied host tenement state " + received + ", " + TenementParts.Summary());
     }
 
     private static void Fail(string reason)

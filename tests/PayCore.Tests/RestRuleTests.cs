@@ -169,6 +169,20 @@ internal static class RestRuleTests
         Assert(back.Count == 1 && back["fbe0"].Scene == "Open Sewer Tenement" && back["fbe0"].Z == 101.25f && back["fbe0"].Yaw == 270f, "a spot round trips and bad ids are dropped");
         Assert(SpotBook.Parse("a|b|1|2|3\nx|y|NaN|0|0|0\n\n").Count == 0, "broken spot lines are ignored");
 
+        Assert(RestRule.AloneSeconds == 60f && RestRule.AloneSeconds < RestRule.PassOutSeconds, "sleeping alone takes a real minute");
+        Assert(RestRule.Left(-1f, 500f, 60f) == 0f, "nobody asleep, nothing left");
+        Assert(RestRule.Left(500f, 500f, 60f) == 60f && RestRule.Left(500f, 545f, 60f) == 15f, "the rest of the minute");
+        Assert(RestRule.Left(500f, 700f, 60f) == 0f && RestRule.Left(500f, 490f, 60f) == 60f, "never below zero or above the length");
+
+        Assert(UpgradeKeep.Keep(true, true, true, true, true, 1, 1, false, false), "a part that is already as the host has it stays");
+        Assert(!UpgradeKeep.Keep(false, true, true, true, true, 1, 1, false, false), "the game's own changes always rebuild");
+        Assert(!UpgradeKeep.Keep(true, false, true, true, true, 1, 1, false, false), "a part nobody remembers is rebuilt");
+        Assert(!UpgradeKeep.Keep(true, true, false, true, true, 1, 1, false, false), "a removed part is rebuilt");
+        Assert(!UpgradeKeep.Keep(true, true, true, false, true, 1, 1, false, false), "a part from another load is rebuilt");
+        Assert(!UpgradeKeep.Keep(true, true, true, true, false, 1, 1, false, false), "another look is rebuilt");
+        Assert(!UpgradeKeep.Keep(true, true, true, true, true, 1, 2, false, false), "another level is rebuilt");
+        Assert(!UpgradeKeep.Keep(true, true, true, true, true, 1, 1, false, true) && !UpgradeKeep.Keep(true, true, true, true, true, 1, 1, true, false), "starting or ending the building work is rebuilt");
+
         Assert(JoinStages.Of(false, false, false, false, false, false, false) == JoinStages.Step.None, "not joining shows nothing");
         Assert(JoinStages.Of(true, false, false, false, false, false, false) == JoinStages.Step.Asking, "asked, no answer yet");
         Assert(JoinStages.Of(true, true, false, false, false, false, false) == JoinStages.Step.HostSending, "accepted, the world is on its way");

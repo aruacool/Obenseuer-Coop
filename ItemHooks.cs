@@ -20,6 +20,7 @@ internal static class ItemHooks
         ok &= Patch(harmony, typeof(CollectibleItem), "PerformPickup", Type.EmptyTypes, "PickupPrefix");
         ok &= Patch(harmony, typeof(CollectibleItem), "Interact", Type.EmptyTypes, "ItemInteractPrefix");
         ok &= Patch(harmony, typeof(CollectibleItem), "InvokeActions", Type.EmptyTypes, "InvokeActionsPrefix");
+        ok &= Postfix(harmony, typeof(CollectibleItem), "InvokeActions", Type.EmptyTypes, "UsedPostfix");
         ok &= Patch(harmony, typeof(CollectibleCoin), "Interact", Type.EmptyTypes, "CoinPrefix");
         ok &= Patch(harmony, typeof(Collectible), "Interact", Type.EmptyTypes, "InteractPrefix");
         ok &= Postfix(harmony, typeof(Collectible), "Destroy", Type.EmptyTypes, "DestroyPostfix");
@@ -48,14 +49,18 @@ internal static class ItemHooks
 
     public static bool ItemInteractPrefix(CollectibleItem __instance)
     {
-        bool go = ItemGuest.ItemInteractPrefix(__instance);
-        if (go) WorldBreak.Picked(__instance);
-        return go;
+        // Pressing interact only starts the hold; the pickup itself (PickupPrefix) or using it up (UsedPostfix) tells the area.
+        return ItemGuest.ItemInteractPrefix(__instance);
     }
 
-    public static bool InvokeActionsPrefix()
+    public static bool InvokeActionsPrefix(CollectibleItem __instance)
     {
-        return ItemGuest.InvokeActionsPrefix();
+        return ItemGuest.InvokeActionsPrefix(__instance);
+    }
+
+    public static void UsedPostfix(CollectibleItem __instance)
+    {
+        if (!ReferenceEquals(__instance, null) && __instance.amount <= 0) WorldBreak.UsedUp(__instance);
     }
 
     public static bool CoinPrefix(CollectibleCoin __instance)

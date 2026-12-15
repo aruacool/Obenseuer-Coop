@@ -249,11 +249,13 @@ internal static class BedVote
     public static void SleepEnded(bool host)
     {
         bool was = sleeping;
+        bool own = Solo.TakeOwnRest();
         sleeping = false;
         voluntary = false;
         LeaveBed();
         TimeSpeed.ResetSleepWant();
-        if (!was || !host) return;
+        // Nobody else slept along with a sleep of this player's own, so nobody is woken by it.
+        if (!was || !host || own) return;
         Session.SendAll(Channel, Wake, true);
         castDirty = true;
         CoopLog.Log.Info("bed the host woke, WAKE sent");
@@ -369,7 +371,7 @@ internal static class BedVote
     private static void GetUpKey()
     {
         if (BedHold.Holding) return;
-        if (!inBed && !(sleeping && !Solo.PassedOut)) return;
+        if (!inBed && !(sleeping && (!Solo.PassedOut || Solo.SleepingAlone))) return;
         if (!Input.GetKeyDown(KeyCode.F8)) return;
         if (Death.instance != null && Death.instance.dead) return;
         if (FreeRoam.VoteScene != null) return;

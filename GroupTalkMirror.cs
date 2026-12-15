@@ -33,6 +33,12 @@ internal static class GroupTalkMirror
     private static StandardUISubtitlePanel shownPanel;
     private static string shownText;
     private static TextMeshProUGUI nameTag;
+    // The answer picked last, small and in its own colour under whatever comes next.
+    private static TextMeshProUGUI saidTag;
+    private static string said;
+    private static string saidNext;
+    private static bool answersUp;
+    private static readonly Color SaidColour = new Color(0.56f, 0.78f, 0.86f);
 
     public static bool Active
     {
@@ -54,6 +60,9 @@ internal static class GroupTalkMirror
             lastAnswers = null;
             shownPanel = null;
             shownText = null;
+            said = null;
+            saidNext = null;
+            answersUp = false;
             waiting.Clear();
             begun = false;
             // The box of this player's own talk needs a moment to close before the shared one opens in it.
@@ -129,16 +138,29 @@ internal static class GroupTalkMirror
             return;
         }
         pickedText = null;
+        if (player) saidNext = m.Text;
+        else Remember();
         Show(m.Speaker, m.Text, player);
+        ShowSaid(false);
+    }
+
+    // What the starter said last moves down once something new takes its place.
+    private static void Remember()
+    {
+        if (saidNext == null) return;
+        said = saidNext;
+        saidNext = null;
     }
 
     public static void Menu(GroupTalkMsg m)
     {
         if (!Active || Hold(m)) return;
         lastAnswers = m.Answers;
+        Remember();
         try
         {
             StandardDialogueUI ui = Ui();
+            HideLine(ui);
             StandardUIMenuPanel panel = ui == null || ui.conversationUIElements == null ? null : ui.conversationUIElements.defaultMenuPanel;
             if (panel == null) throw new InvalidOperationException("no menu panel");
             Response[] responses = new Response[m.Answers.Count];
@@ -148,6 +170,8 @@ internal static class GroupTalkMirror
             }
             panel.ShowResponses(lastLine ?? Build("", "", true), responses, ui.transform);
             panel.MakeButtonsNonclickable();
+            answersUp = true;
+            ShowSaid(true);
         }
         catch (Exception e)
         {
@@ -164,7 +188,10 @@ internal static class GroupTalkMirror
         HideMenu();
         if (lastAnswers == null || m.Index >= lastAnswers.Count) return;
         pickedText = lastAnswers[m.Index];
+        saidNext = pickedText;
+        said = null;
         Show(starterName, pickedText, true);
+        ShowSaid(false);
     }
 
     public static void Tick()
@@ -204,9 +231,17 @@ internal static class GroupTalkMirror
     // After the typewriter's step of this frame, before the text is drawn: the whole line shows, the voice goes on.
     public static void LateTick()
     {
-        if (!Active || !begun || shownPanel == null || shownText == null) return;
+        if (!Active || !begun) return;
         try
         {
+            if (answersUp)
+            {
+                StandardDialogueUI ui = Ui();
+                StandardUIMenuPanel menu = ui == null || ui.conversationUIElements == null ? null : ui.conversationUIElements.defaultMenuPanel;
+                // The list can appear a moment later, once the line has closed.
+                if (menu != null) menu.MakeButtonsNonclickable();
+            }
+            if (shownPanel == null || shownText == null) return;
             TextMeshProUGUI text = shownPanel.subtitleText == null ? null : shownPanel.subtitleText.textMeshProUGUI;
             if (text == null) return;
             if (string.IsNullOrEmpty(text.text)) text.text = shownText;
@@ -228,23 +263,9 @@ internal static class GroupTalkMirror
             StandardUISubtitlePanel panel = box == null ? null : box.defaultNPCSubtitlePanel;
             TextMeshProUGUI line = panel == null || panel.subtitleText == null ? null : panel.subtitleText.textMeshProUGUI;
             if (line == null || box.mainPanel == null || string.IsNullOrEmpty(starterName)) return;
-            GameObject go = new GameObject("CoopTalkStarter", typeof(RectTransform));
-            RectTransform rect = (RectTransform)go.transform;
-            rect.SetParent(box.mainPanel.transform, false);
             RectTransform from = line.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
-            rect.pivot = new Vector2(0f, 0f);
-            rect.sizeDelta = new Vector2(from.rect.width * 0.35f, 14f);
-            rect.anchoredPosition = new Vector2(-from.rect.width / 2f, from.anchoredPosition.y + from.rect.height + 1f);
-            nameTag = go.AddComponent<TextMeshProUGUI>();
-            nameTag.font = line.font;
-            nameTag.fontSize = Mathf.Max(8f, line.fontSize * 0.7f);
-            nameTag.color = CoopMenu.Amber;
-            nameTag.richText = false;
-            nameTag.raycastTarget = false;
-            nameTag.alignment = TextAlignmentOptions.BottomLeft;
-            nameTag.textWrappingMode = TextWrappingModes.NoWrap;
-            nameTag.overflowMode = TextOverflowModes.Ellipsis;
+            nameTag = Tag("CoopTalkStarter", box.mainPanel.transform, line, CoopMenu.Amber, TextAlignmentOptions.BottomLeft);
+            Place(nameTag, from.rect.width * 0.35f, 14f, -from.rect.width / 2f, from.anchoredPosition.y + from.rect.height + 1f);
             nameTag.text = starterName;
         }
         catch (Exception e)
@@ -253,8 +274,81 @@ internal static class GroupTalkMirror
         }
     }
 
+    private static TextMeshProUGUI Tag(string name, Transform parent, TextMeshProUGUI like, Color colour, TextAlignmentOptions align)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        TextMeshProUGUI tag = go.AddComponent<TextMeshProUGUI>();
+        tag.font = like.font;
+        tag.fontSize = Mathf.Max(8f, like.fontSize * 0.7f);
+        tag.color = colour;
+        tag.richText = false;
+        tag.raycastTarget = false;
+        tag.alignment = align;
+        tag.textWrappingMode = TextWrappingModes.NoWrap;
+        tag.overflowMode = TextOverflowModes.Ellipsis;
+        return tag;
+    }
+
+    // From the bottom middle of the dialogue box, like the game's own line and answers.
+    private static void Place(TextMeshProUGUI tag, float width, float height, float x, float y)
+    {
+        RectTransform rect = tag.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0f, 0f);
+        rect.sizeDelta = new Vector2(width, height);
+        rect.anchoredPosition = new Vector2(x, y);
+    }
+
+    // Under the answers there is room for two lines, under a spoken line for one.
+    private static void ShowSaid(bool answers)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(said))
+            {
+                if (saidTag != null) saidTag.gameObject.SetActive(false);
+                return;
+            }
+            StandardDialogueUI ui = Ui();
+            StandardUIDialogueControls box = ui == null ? null : ui.conversationUIElements;
+            StandardUISubtitlePanel panel = box == null ? null : box.defaultNPCSubtitlePanel;
+            TextMeshProUGUI line = panel == null || panel.subtitleText == null ? null : panel.subtitleText.textMeshProUGUI;
+            if (line == null || box.mainPanel == null) return;
+            if (saidTag == null) saidTag = Tag("CoopTalkSaid", box.mainPanel.transform, line, SaidColour, TextAlignmentOptions.TopLeft);
+            RectTransform from = line.rectTransform;
+            float top = from.anchoredPosition.y;
+            if (answers)
+            {
+                RectTransform list = box.defaultMenuPanel == null ? null : box.defaultMenuPanel.transform as RectTransform;
+                if (list != null) top = Mathf.Max(top, list.anchoredPosition.y);
+            }
+            float room = Mathf.Max(saidTag.fontSize * 1.3f, top - 2f);
+            saidTag.textWrappingMode = answers ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            Place(saidTag, from.rect.width, room, -from.rect.width / 2f, top - room);
+            saidTag.text = (string.IsNullOrEmpty(starterName) ? "" : starterName + ": ") + UITools.StripRPGMakerCodes(Text(said).text);
+            saidTag.transform.SetAsLastSibling();
+            saidTag.gameObject.SetActive(true);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GroupTalkMirror.ShowSaid", e);
+        }
+    }
+
+    // The game closes the spoken line before it opens the answers; without this both were drawn over each other.
+    private static void HideLine(StandardDialogueUI ui)
+    {
+        shownPanel = null;
+        shownText = null;
+        StandardUISubtitlePanel panel = ui == null || ui.conversationUIElements == null ? null : ui.conversationUIElements.defaultNPCSubtitlePanel;
+        if (panel != null && panel.isOpen) panel.HideSubtitle(lastLine);
+    }
+
     private static void HideName()
     {
+        if (saidTag != null) UnityEngine.Object.Destroy(saidTag.gameObject);
+        saidTag = null;
         if (nameTag != null) UnityEngine.Object.Destroy(nameTag.gameObject);
         nameTag = null;
     }
@@ -349,6 +443,7 @@ internal static class GroupTalkMirror
 
     private static void HideMenu()
     {
+        answersUp = false;
         try
         {
             StandardDialogueUI ui = Ui();

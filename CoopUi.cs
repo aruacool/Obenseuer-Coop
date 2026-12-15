@@ -236,6 +236,7 @@ internal static class CoopUi
             if (!BodyPicker.IsOpen && Paused && FreeRoam.VoteScene != null) DrawVote();
             if (SharedPause.Active && !BodyPicker.IsOpen && !Paused) DrawSharedPause();
             else if (BedHold.Holding && !BodyPicker.IsOpen && !Paused) DrawBedHold();
+            else if (Solo.SleepingAlone && !BodyPicker.IsOpen && !Paused) DrawSleepAlone();
             else if (!BodyPicker.IsOpen && !Paused) DrawBedInvite();
         }
         catch (Exception e)
@@ -303,7 +304,7 @@ internal static class CoopUi
         IList<string> down = BedVote.ReadyNames, up = BedVote.UpNames;
         int total = fresh ? down.Count + up.Count : 0;
         int rows = Mathf.Max(1, total);
-        float w = Mathf.Min(460f, Screen.width - 40f), h = 232f + rows * 26f;
+        float w = Mathf.Min(460f, Screen.width - 40f), h = 290f + rows * 26f;
         Rect r = new Rect((Screen.width - w) / 2f, Screen.height * 0.14f, w, h);
         UiShield.Block(r);
         Panel(r);
@@ -313,8 +314,8 @@ internal static class CoopUi
         GUI.color = old;
         GUILayout.BeginArea(new Rect(r.x + 20, r.y + 14, w - 40, h - 26));
         GUILayout.Label("Going to sleep", bedTitle);
-        int hrs = BedHold.Hours;
-        GUILayout.Label(hrs < 0 ? "You chose to sleep until rested." : "You chose to sleep " + hrs + (hrs == 1 ? " hour" : " hours") + (BedHold.Alarm ? ", with the alarm set." : "."), bedSmall);
+        float hrs = BedHold.Hours;
+        GUILayout.Label(hrs < 0f ? "You chose to sleep until rested." : "You chose to sleep " + hrs.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + (hrs == 1f ? " hour" : " hours") + (BedHold.Alarm ? ", with the alarm set." : "."), bedSmall);
         GUILayout.Label("Everyone falls asleep together once every player lies down.", bedSmall);
         GUILayout.Space(8f);
         // Progress bar.
@@ -333,7 +334,27 @@ internal static class CoopUi
         }
         GUILayout.FlexibleSpace();
         GUILayout.Label((total > 0 ? down.Count + " of " + total + " in bed. " : "") + "Lying here for " + JoinStages.Clock(BedHold.HeldFor) + ".", bedSmall);
+        if (GUILayout.Button("Sleep on my own (" + (int)RestRule.AloneSeconds + " s)", button)) BedHold.SleepAlone();
+        GUILayout.Label("You wake up rested and no time is skipped for anyone.", bedSmall);
         if (GUILayout.Button("Get out of bed (F8)", button)) BedHold.GetUp();
+        GUILayout.EndArea();
+    }
+
+    private static void DrawSleepAlone()
+    {
+        BedStyles();
+        float w = Mathf.Min(460f, Screen.width - 40f), h = 112f;
+        Rect r = new Rect((Screen.width - w) / 2f, Screen.height * 0.14f, w, h);
+        Panel(r);
+        float left = Solo.AloneLeft;
+        Color old = GUI.color;
+        GUI.color = new Color(.55f, .62f, 1f, .95f);
+        GUI.DrawTexture(new Rect(r.x, r.y, r.width * (1f - left / RestRule.AloneSeconds), 3f), Texture2D.whiteTexture);
+        GUI.color = old;
+        GUILayout.BeginArea(new Rect(r.x + 20, r.y + 12, w - 40, h - 20));
+        GUILayout.Label("Sleeping on your own", bedTitle);
+        GUILayout.Label("You wake up rested in " + Mathf.CeilToInt(left) + " s. The others play on at normal speed.", bedSmall);
+        GUILayout.Label("F8 gets you up now, without the rest.", bedSmall);
         GUILayout.EndArea();
     }
 

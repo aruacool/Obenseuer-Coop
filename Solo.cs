@@ -59,6 +59,42 @@ internal static partial class Solo
         get { return Session.IsInLobby && (Session.IsGuest || !BedVote.NoRemotePlayers); }
     }
 
+    // Down on the real clock, by passing out or by choosing to sleep alone: the shared clock is not involved, so waking
+    // from it ends nobody else's rest.
+    private static bool ownRest;
+    private static bool aloneNext;
+    private static bool alone;
+
+    public static bool SleepingAlone
+    {
+        get { return alone && sleepAt >= 0f; }
+    }
+
+    public static float AloneLeft
+    {
+        get { return SleepingAlone ? RestRule.Left(sleepAt, Time.realtimeSinceStartup, sleepFor) : 0f; }
+    }
+
+    // The bed's "sleep on my own": a real sleep for this player only. seconds is the game's own chosen time, -1 until rested.
+    public static bool SleepAlone(int seconds)
+    {
+        WaitingController w = WaitingController.instance;
+        if (w == null || w.IsSleeping || !Coop || !WorldHooks.Timing) return false;
+        aloneNext = true;
+        try { w.Sleep(seconds); }
+        finally { aloneNext = false; }
+        return SleepingAlone;
+    }
+
+    // Asked once as a sleep or wait ends: was it only this player's own?
+    public static bool TakeOwnRest()
+    {
+        bool own = ownRest;
+        ownRest = false;
+        alone = false;
+        return own;
+    }
+
     public static bool PassedOut
     {
         get { return passedOutSleep; }
@@ -102,6 +138,8 @@ internal static partial class Solo
     {
         bool passing = passingOut;
         passingOut = false;
+        ownRest = false;
+        alone = false;
         if (!Session.IsInLobby || __instance == null || !__instance.IsSleeping) return;
         if (!WorldHooks.Timing)
         {
@@ -111,8 +149,19 @@ internal static partial class Solo
             return;
         }
         if (!Coop) return;
+        if (aloneNext)
+        {
+            passedOutSleep = true;
+            ownRest = true;
+            alone = true;
+            sleepAt = Time.realtimeSinceStartup;
+            sleepFor = RestRule.AloneSeconds;
+            CoopLog.Log.Info("coop: sleeping alone for " + RestRule.AloneSeconds + " s on the real clock; the shared clock is not sped up");
+            return;
+        }
         if (passing)
         {
+            ownRest = true;
             passedOutSleep = true;
             sleepAt = Time.realtimeSinceStartup;
             sleepFor = RestRule.PassOutSeconds;
@@ -456,7 +505,7 @@ internal static partial class Solo
                 }
                 else if (now - sleepAt > sleepFor)
                 {
-                    if (passedOutSleep) CoopLog.Log.Info("coop: coming to after the passout");
+                    if (passedOutSleep && !alone) CoopLog.Log.Info("coop: coming to after the passout");
                     FinishSleep(sw);
                 }
             }
@@ -475,6 +524,8 @@ internal static partial class Solo
         sleepAt = -1f;
         passingOut = false;
         passedOutSleep = false;
+        ownRest = false;
+        alone = false;
         deadAt = -1f;
         DeathHomeClear();
     }

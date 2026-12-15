@@ -26,7 +26,7 @@ internal static class CoopNotice
             repeatAt = now + interval;
             nextKind[kind] = now + MinGap;
             notifications.CreateNotification(Title, text);
-            CoopLog.Log.Debug("notice", text);
+            CoopLog.Log.Info("notice: " + text);
             return true;
         }
         catch (Exception e)

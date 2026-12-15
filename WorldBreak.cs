@@ -15,7 +15,9 @@ internal static class WorldBreak
     private const int MaxText = 600;
     private const float IndexEvery = 2f;
     private static readonly Dictionary<string, Breakable> breakables = new Dictionary<string, Breakable>();
-    private static readonly HashSet<string> sentTaken = new HashSet<string>();
+    // One pickup can pass here twice; a later one is a new pickup of the respawned item.
+    private const float TakenAgain = 5f;
+    private static readonly Dictionary<string, float> sentTaken = new Dictionary<string, float>();
     private static string indexedScene;
     private static float indexedAt = -100f;
     private static int applying;
@@ -70,14 +72,29 @@ internal static class WorldBreak
     // Called once a pickup is allowed to go ahead on this game.
     public static void Picked(Collectible item)
     {
+        Taken(item, false);
+    }
+
+    // Eaten or drunk where it lay.
+    public static void UsedUp(Collectible item)
+    {
+        Taken(item, true);
+    }
+
+    private static void Taken(Collectible item, bool used)
+    {
         try
         {
             if (applying > 0 || item == null || !Session.IsInLobby) return;
             if (!ItemHost.Respawns(item) || ItemHost.Spawned(item)) return;
             CollectibleItem piece = item as CollectibleItem;
-            if (piece != null && (piece.spawner != null || !piece.InventoryIsNotFull())) return;
+            if (piece != null && (piece.spawner != null || (!used && !piece.InventoryIsNotFull()))) return;
             string guid = item.GUID;
-            if (!WorldBreakWire.GuidOk(guid) || !sentTaken.Add(guid)) return;
+            if (!WorldBreakWire.GuidOk(guid)) return;
+            float now = Time.unscaledTime;
+            float before;
+            if (sentTaken.TryGetValue(guid, out before) && now - before < TakenAgain) return;
+            sentTaken[guid] = now;
             Broadcast(WorldBreakWire.Taken(GameRefs.AreaId, guid));
             CoopLog.Log.Info("coop: took the respawning " + item.name + " (" + guid + "), telling the area");
         }

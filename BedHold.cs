@@ -4,6 +4,7 @@ using UnityEngine;
 // Co-op beds work like Minecraft: choosing Sleep at a bed lays you down awake instead of asleep. Your controls are
 // held and a box shows who is still up, with a button (or F8) to get out of bed. As soon as every player in the world
 // is lying down, every game starts its real sleep at once and the shared clock runs fast until someone wakes.
+// Whoever does not want to wait can sleep alone: about a minute of real time, rested after it, no time skipped.
 // Alone in the lobby, the bed works as in the single-player game.
 internal static class BedHold
 {
@@ -19,9 +20,10 @@ internal static class BedHold
         get { return holding; }
     }
 
-    public static int Hours
+    // The game counts the chosen time in seconds; -1 is until rested.
+    public static float Hours
     {
-        get { return hours; }
+        get { return hours < 0 ? -1f : hours / 3600f; }
     }
 
     public static bool Alarm
@@ -58,7 +60,7 @@ internal static class BedHold
             heldAt = Time.unscaledTime;
             __instance.CloseTimeSetUI();
             Hold();
-            CoopLog.Log.Info("bed lying down awake, waiting for the others (" + hours + " h chosen" + (alarm ? ", alarm" : "") + ")");
+            CoopLog.Log.Info("bed lying down awake, waiting for the others (" + (hours < 0 ? "until rested" : Hours.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " h") + " chosen" + (alarm ? ", alarm" : "") + ")");
             return false;
         }
         catch (Exception e)
@@ -99,6 +101,16 @@ internal static class BedHold
         if (holding) Cancel("got out of bed", true);
     }
 
+    // The overlay's other button.
+    public static void SleepAlone()
+    {
+        if (!holding) return;
+        int chosen = hours;
+        Cancel("chose to sleep alone", true);
+        if (Solo.SleepAlone(chosen)) return;
+        CoopNotice.Show("bed|alone", "You cannot sleep right now", 4f);
+    }
+
     public static void Reset()
     {
         holding = false;
@@ -113,7 +125,7 @@ internal static class BedHold
         if (controller == null) return;
         PlayerStats stats = PlayerStats.instance;
         if (alarm && stats != null && stats.tiredness != null) stats.tiredness.lastAlarmTime = hours;
-        CoopLog.Log.Info("bed everyone is lying down, falling asleep (" + (hours < 0 ? "until rested" : hours + " h") + ")");
+        CoopLog.Log.Info("bed everyone is lying down, falling asleep (" + (hours < 0 ? "until rested" : Hours.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " h") + ")");
         controller.Sleep(hours);
     }
 
