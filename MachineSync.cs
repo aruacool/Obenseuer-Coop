@@ -14,10 +14,12 @@ using UnityEngine.SceneManagement;
 //                      answers (MPAID); a refused or unanswered payment is refunded. Coin slots of the gambling
 //                      machines each player runs locally (slot machine, pajatso, card table) stay local.
 //   InteractableItemRemover  the items leave the guest's inventory, the authority fires the relays that fired (MFIRE relays).
+//   InteractableItemGiver  cups, newspapers, bags, trays: the guest takes into its own inventory, the authority
+//                      counts it, fires the relays (MTAKE) and tells everyone what is left (MGIVER).
 //   RatTrap            the authority empties the trap with the catch sent to the guest (MTRAP, GuestServe).
 //   MinitrainFuelTank  the guest's fill is sent as a delta, the authority keeps and broadcasts the level (MFUEL, MTANK).
-// Also the guest's mail: parcels go straight to its inventory, incoming calls and quest mail stay with the host.
-internal static class MachineSync
+// Also the guest's mail: parcels go straight to its inventory, incoming calls stay with the host.
+internal static partial class MachineSync
 {
     private const string NoticeKind = "machine";
     private const float MaxPerSecond = 10f;
@@ -28,7 +30,7 @@ internal static class MachineSync
     private const float TankFullEvery = 10f;
     private const float TankStep = 0.05f;
     private const float TankListEvery = 5f;
-    private static readonly string[] Machines = { "PutItemSelection", "InteractableMoney", "InteractableItemRemover" };
+    private static readonly string[] Machines = { "PutItemSelection", "InteractableMoney", "InteractableItemRemover", "InteractableItemGiver" };
 
     private static readonly FieldInfo SelectionStorage = AccessTools.Field(typeof(PutItemSelection), "Storage");
     private static readonly FieldInfo TrapItem = AccessTools.Field(typeof(RatTrap), "trapItem");
@@ -67,12 +69,13 @@ internal static class MachineSync
         Patch(harmony, AccessTools.Method(typeof(PutItemSelection), "Select", new[] { typeof(PutItemSelection.SelectionOption), typeof(SlotController), typeof(object[]) }), "SelectPrefix", null);
         Patch(harmony, AccessTools.Method(typeof(InteractableMoney), "Interact", Type.EmptyTypes), "MoneyPrefix", null);
         Patch(harmony, AccessTools.Method(typeof(InteractableItemRemover), "Interact", Type.EmptyTypes), "RemoverPrefix", "RemoverFinalizer");
+        Patch(harmony, AccessTools.Method(typeof(InteractableItemGiver), "Interact", Type.EmptyTypes), "GiverPrefix", "GiverFinalizer");
+        Patch(harmony, AccessTools.Method(typeof(InteractableItemGiver), "RefillItemGiver", Type.EmptyTypes), null, "GiverRefillFinalizer");
         Patch(harmony, AccessTools.Method(typeof(Relay), "triggerOutputs", Type.EmptyTypes), "RelayPrefix", null);
         Patch(harmony, AccessTools.Method(typeof(RatTrap), "Interact", Type.EmptyTypes), "TrapPrefix", null);
         Patch(harmony, AccessTools.Method(typeof(ParcelLocker), "Interact", Type.EmptyTypes), "LockerPrefix", null);
         Patch(harmony, AccessTools.Method(typeof(ParcelLocker), "TakeParcelFromLocker", new[] { typeof(int) }), "LockerTakePrefix", null);
         Patch(harmony, AccessTools.Method(typeof(Phone), "Use", Type.EmptyTypes), "PhoneUsePrefix", null);
-        Patch(harmony, AccessTools.Method(typeof(Mailbox), "InsertMail", Type.EmptyTypes), "InsertMailPrefix", null);
         CoopLog.Log.Info("coop: machine sync patched " + Patched + " methods");
     }
 
@@ -80,13 +83,13 @@ internal static class MachineSync
     {
         if (target == null)
         {
-            CoopLog.Once("MachineSync.Install." + prefix, "coop: a machine hook target was not found (" + prefix + ")");
+            CoopLog.Once("MachineSync.Install." + (prefix ?? finalizer), "coop: a machine hook target was not found (" + (prefix ?? finalizer) + ")");
             return;
         }
         try
         {
             harmony.Patch(target,
-                prefix: new HarmonyMethod(typeof(MachineSync), prefix),
+                prefix: prefix == null ? null : new HarmonyMethod(typeof(MachineSync), prefix),
                 finalizer: finalizer == null ? null : new HarmonyMethod(typeof(MachineSync), finalizer));
             Patched++;
         }
@@ -362,9 +365,10 @@ internal static class MachineSync
         try
         {
             if (__instance == null || __instance.cantUse || !Guest) return true;
-            if (__instance.requiredTaskItem != null)
+            // The game takes the plain items before it looks for the quest item, so a missing one is caught here.
+            if (__instance.requiredTaskItem != null && !HasQuestItem(__instance.requiredTaskItem))
             {
-                GuestGate.Notice(NoticeKind, "Only the host can hand in quest items here");
+                GuestGate.Notice(NoticeKind, "You do not have the quest item for this");
                 return false;
             }
             string key = KeyOf(__instance);
@@ -545,24 +549,6 @@ internal static class MachineSync
         }
     }
 
-    // Inserting mail also hands in quest mail (TaskItemsManager.RemoveAllMail); quests are the host's.
-    public static bool InsertMailPrefix()
-    {
-        try
-        {
-            if (!InHostWorld) return true;
-            TaskItemsManager tasks = TaskItemsManager.instance;
-            if (tasks == null || tasks.MailCount() <= 0) return true;
-            GuestGate.Notice(GuestGate.KindMail, "Quest mail can only be sent by the host");
-            return false;
-        }
-        catch (Exception e)
-        {
-            CoopLog.Once("MachineSync.InsertMailPrefix", e);
-            return false;
-        }
-    }
-
     // ---- the authority's side
 
     public static void Handle(ulong from, string text)
@@ -583,6 +569,11 @@ internal static class MachineSync
                     Session.Send(from, MachineWire.Channel, MachineWire.Paid(m.Area, m.Key, m.Index, false), true);
                 return;
             }
+            if (m.Kind == MachineWire.KindGiver)
+            {
+                if (from == FreeRoam.Authority && !FreeRoam.IAmAuthority) SetGiver(Find(m.Key) as InteractableItemGiver, m.Index, m.What == "1");
+                return;
+            }
             if (m.Kind == MachineWire.KindTank)
             {
                 if (from == FreeRoam.Authority && !FreeRoam.IAmAuthority) ApplyTank(m.Key, m.Amount);
@@ -595,6 +586,7 @@ internal static class MachineSync
                 return;
             }
             if (m.Kind == MachineWire.KindSelect) ServeSelect(from, m);
+            else if (m.Kind == MachineWire.KindTake) ServeTake(from, m);
             else if (m.Kind == MachineWire.KindFire) ServeFire(from, m);
             else if (m.Kind == MachineWire.KindTrap) ServeTrap(from, m);
             else if (m.Kind == MachineWire.KindFuel) ServeFuel(from, m);

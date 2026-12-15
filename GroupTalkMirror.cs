@@ -4,12 +4,14 @@ using System.Reflection;
 using System.Text;
 using HarmonyLib;
 using PixelCrushers.DialogueSystem;
+using TMPro;
 using UnityEngine;
 using CharacterInfo = PixelCrushers.DialogueSystem.CharacterInfo;
 
 // A watcher's copy of the starter's talk. No conversation runs here: the lines and answers are drawn straight on
-// the game's own subtitle and menu panels, so they type out with the NPC's voice, and nothing in the talk's
-// scripts (quests, items, money) runs on this player's game.
+// the game's own subtitle and menu panels with the NPC's voice, and nothing in the talk's scripts (quests, items,
+// money) runs on this player's game. A line is readable at once: the typewriter only drives the voice here, because
+// the starter can skip ahead and a watcher cannot. No talk of this player's own runs at the same time.
 internal static class GroupTalkMirror
 {
     private const float SilenceSeconds = GroupTalkHost.SilenceSeconds;
@@ -23,6 +25,14 @@ internal static class GroupTalkMirror
     private static string pickedText;
     private static Subtitle lastLine;
     private static List<string> lastAnswers;
+    private const float OwnTalkClose = 0.35f;
+    private const int AllCharacters = 99999;
+    private static bool begun;
+    private static float beginAt;
+    private static readonly List<GroupTalkMsg> waiting = new List<GroupTalkMsg>();
+    private static StandardUISubtitlePanel shownPanel;
+    private static string shownText;
+    private static TextMeshProUGUI nameTag;
 
     public static bool Active
     {
@@ -34,6 +44,7 @@ internal static class GroupTalkMirror
         try
         {
             if (Active) Close("a new group talk started");
+            bool own = EndOwnTalk();
             id = groupId;
             npcKey = key;
             starterName = starter;
@@ -41,20 +52,13 @@ internal static class GroupTalkMirror
             pickedText = null;
             lastLine = null;
             lastAnswers = null;
-            npc = FindNpc(key);
-            DialogueController dc = DialogueController.instance;
-            if (dc != null)
-            {
-                dc.OnDialogueOpen();
-                if (npc != null)
-                {
-                    dc.SetCharacterSound(npc.GetCharacterSound);
-                    Salsa(dc, npc);
-                }
-            }
-            StandardDialogueUI ui = Ui();
-            if (ui != null) ui.Open();
-            CoopLog.Log.Info("coop: group talk " + groupId + " mirror opened" + (npc == null ? " (the NPC is not here, no voice)" : " on " + npc.name));
+            shownPanel = null;
+            shownText = null;
+            waiting.Clear();
+            begun = false;
+            // The box of this player's own talk needs a moment to close before the shared one opens in it.
+            beginAt = lastHeard + (own ? OwnTalkClose : 0f);
+            if (!own) Begin();
         }
         catch (Exception e)
         {
@@ -62,10 +66,62 @@ internal static class GroupTalkMirror
         }
     }
 
+    private static bool EndOwnTalk()
+    {
+        DialogueController dc = DialogueController.instance;
+        bool own = DialogueManager.isConversationActive;
+        if (own)
+        {
+            CoopLog.Log.Info("coop: this player's own talk is closed, the shared one takes its place");
+            DialogueManager.StopAllConversations();
+        }
+        if (own && dc != null && dc.DialogueActive) dc.OnDialogueClosed();
+        return own;
+    }
+
+    private static void Begin()
+    {
+        begun = true;
+        npc = FindNpc(npcKey);
+        DialogueController dc = DialogueController.instance;
+        if (dc != null)
+        {
+            // Closing a talk runs this callback. Left over from this player's last own talk, it would run that NPC's
+            // "talk ended" scripts again when the shared talk closes.
+            dc.onDialogueClosed = delegate { };
+            dc.OnDialogueOpen();
+            if (npc != null)
+            {
+                dc.SetCharacterSound(npc.GetCharacterSound);
+                Salsa(dc, npc);
+            }
+        }
+        StandardDialogueUI ui = Ui();
+        if (ui != null) ui.Open();
+        WatchLook.At(npc);
+        ShowName(ui);
+        CoopLog.Log.Info("coop: group talk " + id + " mirror opened" + (npc == null ? " (the NPC is not here, no voice)" : " on " + npc.name));
+        List<GroupTalkMsg> early = new List<GroupTalkMsg>(waiting);
+        waiting.Clear();
+        for (int i = 0; i < early.Count; i++)
+        {
+            if (early[i].Kind == "GTLINE") Line(early[i]);
+            else if (early[i].Kind == "GTMENU") Menu(early[i]);
+            else Pick(early[i]);
+        }
+    }
+
+    private static bool Hold(GroupTalkMsg m)
+    {
+        lastHeard = Time.unscaledTime;
+        if (begun) return false;
+        waiting.Add(m);
+        return true;
+    }
+
     public static void Line(GroupTalkMsg m)
     {
-        if (!Active) return;
-        lastHeard = Time.unscaledTime;
+        if (!Active || Hold(m)) return;
         bool player = m.Npc.Length == 0;
         if (player && pickedText != null && pickedText == m.Text)
         {
@@ -78,8 +134,7 @@ internal static class GroupTalkMirror
 
     public static void Menu(GroupTalkMsg m)
     {
-        if (!Active) return;
-        lastHeard = Time.unscaledTime;
+        if (!Active || Hold(m)) return;
         lastAnswers = m.Answers;
         try
         {
@@ -105,8 +160,7 @@ internal static class GroupTalkMirror
 
     public static void Pick(GroupTalkMsg m)
     {
-        if (!Active) return;
-        lastHeard = Time.unscaledTime;
+        if (!Active || Hold(m)) return;
         HideMenu();
         if (lastAnswers == null || m.Index >= lastAnswers.Count) return;
         pickedText = lastAnswers[m.Index];
@@ -115,22 +169,115 @@ internal static class GroupTalkMirror
 
     public static void Tick()
     {
-        if (Active && Time.unscaledTime - lastHeard > SilenceSeconds) Close("nothing was heard for " + (int)SilenceSeconds + "s");
+        WatchLook.Tick();
+        if (!Active) return;
+        float now = Time.unscaledTime;
+        if (now - lastHeard > SilenceSeconds)
+        {
+            Close("nothing was heard for " + (int)SilenceSeconds + "s");
+            return;
+        }
+        if (!begun)
+        {
+            if (now < beginAt) return;
+            try
+            {
+                Begin();
+            }
+            catch (Exception e)
+            {
+                CoopLog.Once("GroupTalkMirror.Begin", e);
+            }
+            return;
+        }
+        // A scripted scene of this player's own game (never an NPC's talk, those are held) goes first.
+        if (DialogueManager.isConversationActive)
+        {
+            Close("a talk of this player's own started");
+            return;
+        }
+        // The game drops this flag a moment after any talk closes, also when the shared one has opened since.
+        DialogueController dc = DialogueController.instance;
+        if (dc != null && !dc.DialogueActive) dc.DialogueActive = true;
+    }
+
+    // After the typewriter's step of this frame, before the text is drawn: the whole line shows, the voice goes on.
+    public static void LateTick()
+    {
+        if (!Active || !begun || shownPanel == null || shownText == null) return;
+        try
+        {
+            TextMeshProUGUI text = shownPanel.subtitleText == null ? null : shownPanel.subtitleText.textMeshProUGUI;
+            if (text == null) return;
+            if (string.IsNullOrEmpty(text.text)) text.text = shownText;
+            if (text.maxVisibleCharacters < AllCharacters) text.maxVisibleCharacters = AllCharacters;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GroupTalkMirror.LateTick", e);
+        }
+    }
+
+    // Who started the talk, small, above the top left corner of the lines.
+    private static void ShowName(StandardDialogueUI ui)
+    {
+        try
+        {
+            HideName();
+            StandardUIDialogueControls box = ui == null ? null : ui.conversationUIElements;
+            StandardUISubtitlePanel panel = box == null ? null : box.defaultNPCSubtitlePanel;
+            TextMeshProUGUI line = panel == null || panel.subtitleText == null ? null : panel.subtitleText.textMeshProUGUI;
+            if (line == null || box.mainPanel == null || string.IsNullOrEmpty(starterName)) return;
+            GameObject go = new GameObject("CoopTalkStarter", typeof(RectTransform));
+            RectTransform rect = (RectTransform)go.transform;
+            rect.SetParent(box.mainPanel.transform, false);
+            RectTransform from = line.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.pivot = new Vector2(0f, 0f);
+            rect.sizeDelta = new Vector2(from.rect.width * 0.35f, 14f);
+            rect.anchoredPosition = new Vector2(-from.rect.width / 2f, from.anchoredPosition.y + from.rect.height + 1f);
+            nameTag = go.AddComponent<TextMeshProUGUI>();
+            nameTag.font = line.font;
+            nameTag.fontSize = Mathf.Max(8f, line.fontSize * 0.7f);
+            nameTag.color = CoopMenu.Amber;
+            nameTag.richText = false;
+            nameTag.raycastTarget = false;
+            nameTag.alignment = TextAlignmentOptions.BottomLeft;
+            nameTag.textWrappingMode = TextWrappingModes.NoWrap;
+            nameTag.overflowMode = TextOverflowModes.Ellipsis;
+            nameTag.text = starterName;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("GroupTalkMirror.ShowName", e);
+        }
+    }
+
+    private static void HideName()
+    {
+        if (nameTag != null) UnityEngine.Object.Destroy(nameTag.gameObject);
+        nameTag = null;
     }
 
     public static void Close(string why)
     {
         if (!Active) return;
         int was = id;
+        bool opened = begun;
         id = 0;
+        begun = false;
+        waiting.Clear();
+        shownPanel = null;
+        shownText = null;
+        HideName();
         npc = null;
         lastLine = null;
         lastAnswers = null;
         try
         {
-            HideMenu();
+            if (opened) HideMenu();
             StandardDialogueUI ui = Ui();
-            if (ui != null && !DialogueManager.isConversationActive) ui.Close();
+            if (opened && ui != null && !DialogueManager.isConversationActive) ui.Close();
         }
         catch (Exception e)
         {
@@ -139,7 +286,12 @@ internal static class GroupTalkMirror
         try
         {
             DialogueController dc = DialogueController.instance;
-            if (dc != null && !DialogueManager.isConversationActive) dc.OnDialogueClosed();
+            if (opened && dc != null && !DialogueManager.isConversationActive)
+            {
+                dc.OnDialogueClosed();
+                WatchLook.Restore();
+            }
+            else WatchLook.At(null);
         }
         catch (Exception e)
         {
@@ -160,6 +312,8 @@ internal static class GroupTalkMirror
             if (!player) HideMenu();
             Subtitle line = Build(speaker, text, player);
             if (!player) lastLine = line;
+            shownPanel = panel;
+            shownText = UITools.StripRPGMakerCodes(UITools.GetUIFormattedText(line.formattedText));
             panel.ShowSubtitle(line);
         }
         catch (Exception e)

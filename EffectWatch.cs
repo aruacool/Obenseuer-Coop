@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
-// Players saw their afflictions vanish and come back when they took fall damage: the effects were still there, only
-// the icons were stale. The game redraws them only from the player stats' per-second tick and from damage, so the
-// tick had stopped reaching the stats. This redraws the icons every look, logs when the tick stalls and resumes, and
-// logs every condition that appears or goes, the biggest game-time step, and a reload of the stats.
+// Watches the player stats, changes nothing. Every area load builds a new HUD whose condition icons all start hidden;
+// the game draws them on the first clock tick after that, or on damage. Players saw all icons gone until they took
+// fall damage: a save behind the ESC menu had left the host's game at speed 0, so the shared clock stood still and the
+// first tick never came. NoPauseHooks undoes that speed 0. This logs a clock that stands still and why, a HUD that was
+// never drawn, conditions gained or lost, and big game-time steps.
 internal static class EffectWatch
 {
     private const float LookEvery = 2f;
@@ -14,6 +15,7 @@ internal static class EffectWatch
     private const float StallAfter = 10f;
     private static float lastDelta = -1f;
     private static bool stalled;
+    private static PlayerStats drawnFor;
     private static readonly HashSet<string> seen = new HashSet<string>();
     private static PlayerStats watched;
     private static int biggestStep;
@@ -35,10 +37,11 @@ internal static class EffectWatch
         }
     }
 
-    public static void DeltaPrefix(int __0)
+    public static void DeltaPrefix(PlayerStats __instance, int __0)
     {
         if (__0 > biggestStep) biggestStep = __0;
         lastDelta = Time.unscaledTime;
+        drawnFor = __instance;
         if (__0 > BigStep && Session.IsInLobby) CoopLog.Log.Info("effects: the player stats got a game-time step of " + __0 + " s at once");
     }
 
@@ -104,15 +107,14 @@ internal static class EffectWatch
             stalled = true;
             TimeOfDayAzure time = TimeOfDayAzure.instance;
             CoopLog.Log.Info("effects: the player stats have not ticked for " + (now - lastDelta).ToString("0") + " s (clock speed "
-                + (time == null ? "?" : time.timeSpeedOverrideFactor.ToString("0.##")) + ", game speed " + Time.timeScale.ToString("0.##") + ", " + (Session.IsHost ? "host" : "guest") + ")");
+                + (time == null ? "?" : time.timeSpeedOverrideFactor.ToString("0.##")) + ", game speed " + Time.timeScale.ToString("0.##") + ", " + (Session.IsHost ? "host" : "guest") + ", " + WorldSync.ClockState()
+                + (drawnFor == stats ? "" : "; the condition icons of this area were never drawn") + ")");
         }
         else if (stalled && now - lastDelta < LookEvery)
         {
             stalled = false;
             CoopLog.Log.Info("effects: the player stats tick again");
         }
-        // The icons follow the stats even while the tick is stalled.
-        stats.BarUpdate();
     }
 
     private static readonly System.Reflection.FieldInfo MhCurrent = HarmonyLib.AccessTools.Field(typeof(PlayerStatsMentalHealth), "currentStatus");

@@ -27,6 +27,15 @@ internal static class GroupTalkLiveWireTests
         Assert(!GroupTalkWire.TryParse("GTWATCH|20||x", out m), "watch request without NPC accepted");
         Assert(!GroupTalkWire.TryParse("GTLIVE|12||x", out m), "an NPC-started talk without an NPC was accepted");
         Assert(!GroupTalkWire.TryParse("GTJOIN|12|abc|npc|x", out m), "a join invite with a broken starter was accepted");
+        WatchOffer offer = new WatchOffer();
+        Assert(offer.For("n-1") == 0, "an NPC joined a talk nobody offered");
+        offer.Note(31, "n-1");
+        Assert(offer.For("n-1") == 31, "pressing the NPC of an offered talk did not join it");
+        Assert(offer.For("n-2") == 0 && offer.For(null) == 0, "another NPC joined the offered talk");
+        offer.Over(30);
+        Assert(offer.For("n-1") == 31, "the end of another talk took the offer away");
+        offer.Over(31);
+        Assert(offer.For("n-1") == 0, "a finished talk could still be joined");
     }
 
     private static void Assert(bool ok, string message)

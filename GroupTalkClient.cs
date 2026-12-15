@@ -12,6 +12,7 @@ internal static class GroupTalkClient
     private static string approvedNpc;
     private static float approvedUntil;
     private static float starterGraceUntil;
+    private static readonly WatchOffer offer = new WatchOffer();
 
     private sealed class Pending
     {
@@ -59,6 +60,7 @@ internal static class GroupTalkClient
         approvedNpc = null;
         approvedUntil = 0f;
         starterGraceUntil = 0f;
+        offer.Clear();
         GroupTalkPrompt.Close();
         GroupTalkMirror.Close("the lobby changed");
     }
@@ -66,6 +68,7 @@ internal static class GroupTalkClient
     public static void OnSceneChanged()
     {
         pending = null;
+        offer.Clear();
         GroupTalkPrompt.Close();
         if (live != null && live.IsStarter) EndAsStarter("the map changed");
         starterGraceUntil = 0f;
@@ -97,6 +100,15 @@ internal static class GroupTalkClient
             string npc = TalkWire.NpcKey(talk);
             if (npc == null) return true;
             if (approvedNpc == npc && Time.unscaledTime < approvedUntil) return true;
+            int join = offer.For(npc);
+            if (join != 0)
+            {
+                GroupTalkPrompt.Close();
+                ToHost(GroupTalkWire.Ans(join, true));
+                GuestGate.Notice(GuestGate.KindDialogue, "Joining the conversation");
+                CoopLog.Log.Info("coop: group talk " + join + " joined by pressing the NPC");
+                return false;
+            }
             if (pending != null)
             {
                 GuestGate.Notice(GuestGate.KindDialogue, pending.Npc == npc ? "Waiting for everyone to answer" : "Another group talk is being asked for");
@@ -175,6 +187,7 @@ internal static class GroupTalkClient
                     if (Watching(m.Id)) GroupTalkMirror.Pick(m);
                     break;
                 case "GTEND":
+                    offer.Over(m.Id);
                     if (GroupTalkPrompt.Showing(m.Id)) GroupTalkPrompt.Close();
                     if (live != null && live.Id == m.Id)
                     {
@@ -245,7 +258,14 @@ internal static class GroupTalkClient
         }
         int id = m.Id;
         string who = Session.DisplayName(m.Starter);
+        offer.Note(id, m.Npc);
         CoopLog.Log.Info("coop: group talk " + id + " watch invite for " + m.Label);
+        DialogueController own = DialogueController.instance;
+        if (own != null && own.DialogueActive)
+        {
+            CoopLog.Log.Info("coop: group talk " + id + " is not asked about, this player is in a talk of their own");
+            return;
+        }
         GroupTalkPrompt.Show(id, who, m.Label, false, delegate (bool yes)
         {
             ToHost(GroupTalkWire.Ans(id, yes));
@@ -302,6 +322,7 @@ internal static class GroupTalkClient
             talk.Interact();
             return;
         }
+        offer.Clear();
         live = entry;
         GroupTalkMirror.Open(m.Id, m.Npc, Session.DisplayName(m.Starter));
     }

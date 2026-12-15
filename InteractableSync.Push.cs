@@ -206,6 +206,7 @@ internal static partial class InteractableSync
         ResumeLocks();
         nextLockFind = 0f;
         serving.Clear();
+        ResetPanels();
         pendingKey = null;
         nextIndex = 0f;
         nextMiss = 0f;
@@ -228,6 +229,7 @@ internal static partial class InteractableSync
         nextLockFind = 0f;
         rates.Clear();
         serving.Clear();
+        ResetPanels();
         sceneHandle = -1;
         nextIndex = 0f;
         nextMiss = 0f;

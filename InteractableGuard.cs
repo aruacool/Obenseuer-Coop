@@ -291,7 +291,7 @@ internal static class InteractableGuard
         Add(table, HandledKind, "Mailbox", "GuestGateHooks owns the mailbox");
         Add(table, HandledKind, "Bank", "GuestGateHooks owns the bank");
         Add(table, HandledKind, "InteractableTalk", "TalkHooks and GuestGateHooks own the dialogue");
-        Add(table, HandledKind, "InteractableItemGiver", "TalkHooks owns the item giver");
+        Add(table, HandledKind, "InteractableItemGiver", "MachineSync owns the item giver");
         Add(table, HandledKind, "Collectible", "ItemHooks owns the pickup");
         Add(table, HandledKind, "CollectibleCoin", "ItemHooks owns the coin pickup");
         Add(table, HandledKind, "CollectibleItem", "ItemHooks owns the pickup");

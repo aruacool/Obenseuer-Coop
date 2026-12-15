@@ -27,12 +27,9 @@ internal static class TalkHooks
         Entry(typeof(InteractableTalk), "OnDialogueStart", new[] { typeof(string), typeof(bool) }, "StartPrefix", "StartPostfix"),
         Entry(typeof(InteractableTalk), "OnDialogueEnded", Type.EmptyTypes, null, "EndPostfix"),
 
-        Entry(typeof(Crime), "PayFine", Type.EmptyTypes, "FinePrefix", null),
-        Entry(typeof(Crime), "TryToBribe", Type.EmptyTypes, "BribePrefix", null),
-        Entry(typeof(Bank), "CreateAccount", Type.EmptyTypes, "AccountPrefix", null),
-        Entry(typeof(CharacterItemManager.GiveItemsToCharacter), "GiveItems", Type.EmptyTypes, "GivePrefix", null),
-        Entry(typeof(InteractableItemGiver), "Interact", Type.EmptyTypes, "GiverPrefix", null),
-        Entry(typeof(CharacterItemManager), "TakeItemsFromPlayerInventory", Type.EmptyTypes, "TakePrefix", null)
+        // Fines, bribes and items given to or taken from an NPC only touch this player's own record, money and
+        // inventory (the quest steps they count go to the host, GuestGateHooks), so a guest may do them.
+        Entry(typeof(Bank), "CreateAccount", Type.EmptyTypes, "AccountPrefix", null)
     };
 
     public static bool Install()
@@ -127,54 +124,12 @@ internal static class TalkHooks
         }
     }
 
-    public static bool FinePrefix(ref bool __result)
-    {
-        return Refuse("Crime.PayFine", ref __result);
-    }
-
-    public static bool BribePrefix(ref bool __result)
-    {
-        return Refuse("Crime.TryToBribe", ref __result);
-    }
-
-    public static bool GivePrefix(ref bool __result)
-    {
-        return Refuse("CharacterItemManager.GiveItems", ref __result);
-    }
-
     public static bool AccountPrefix()
     {
-        return !Refused("Bank.CreateAccount");
-    }
-
-    public static bool TakePrefix()
-    {
-        return !Refused("CharacterItemManager.TakeItemsFromPlayerInventory");
-    }
-
-    public static bool GiverPrefix()
-    {
-        return !Refused("InteractableItemGiver.Interact");
-    }
-
-    private static bool Refuse(string name, ref bool result)
-    {
-        if (!Refused(name)) return true;
-        result = false;
-        return false;
-    }
-
-    private static bool Refused(string name)
-    {
-        if (!GuestSession.InHostWorld) return false;
-        CoopLog.Once("TalkHooks.Refuse." + name, "coop: refused " + name + " for the guest, it changes world or profile state");
-        if (name.StartsWith("InteractableItemGiver", StringComparison.Ordinal))
-        {
-            GuestGate.Notice(GuestGate.KindItem, "That is not shared in co-op yet");
-            return true;
-        }
+        if (!GuestSession.InHostWorld) return true;
+        CoopLog.Once("TalkHooks.Refuse.Bank", "coop: refused Bank.CreateAccount for the guest, it changes world or profile state");
         GuestGate.Notice(GuestGate.KindDialogue, "Only the host can do that");
-        return true;
+        return false;
     }
 
     private static void Remember(InteractableTalk talk, string key)

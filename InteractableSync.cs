@@ -12,7 +12,7 @@ internal static partial class InteractableSync
     public const string Channel = "interact";
     private const string BlobHead = "in";
     private const int MaxInline = 350;
-    private const int MaxIncoming = 400;
+    private const int MaxIncoming = 900;
     private const int MaxBlob = 262144;
     private const float PushAfter = 1f;
     private const float PendingTimeout = 10f;
@@ -88,6 +88,7 @@ internal static partial class InteractableSync
                 }
             }
             Guard();
+            InstallPanels();
             NetBlob.Received += OnBlob;
             installed = patched.Count != 0;
             CoopLog.Log.Info("coop: interactable hooks installed on " + patched.Count + " of " + Allow.Length + " types: " + string.Join(", ", patched.ToArray()));
@@ -170,9 +171,11 @@ internal static partial class InteractableSync
                 CoopNotice.Show("interact|nokey", "This cannot be shared yet", 3f);
                 return false;
             }
-            if (Of(target, Panel))
+            if (Of(target, Panel) && !KeypadIsOpen(target))
             {
-                CoopNotice.Show("interact|panel", "That cannot be used by a guest yet", 3f);
+                string closed = PanelRefusal(target);
+                if (closed == null) return true;
+                CoopNotice.Show("interact|panel", closed, 3f);
                 return false;
             }
             string unsafeWhy = GuestReason(target);
@@ -238,7 +241,8 @@ internal static partial class InteractableSync
                 return;
             }
             string here = GameRefs.AreaId;
-            if (here == null || f[0] != here || f.Length < 4) return;
+            if (here == null || f[0] != here) return;
+            if (HandlePanel(from, here, f) || f.Length < 4) return;
             if (f[1] == "IREQ")
             {
                 if (!FreeRoam.IAmAuthority) return;
@@ -285,7 +289,12 @@ internal static partial class InteractableSync
         if (why == null && target == null) why = "Not found";
         if (why == null && !TypeMatches(target, type)) why = "Not found";
         if (why == null && !Shareable(target)) why = "That cannot be used by a guest yet";
-        if (why == null && Of(target, Panel)) why = "That cannot be used by a guest yet";
+        // A closed keypad would open its screen here: the guest's copy was out of date, it gets the state again.
+        if (why == null && Of(target, Panel) && !KeypadIsOpen(target))
+        {
+            why = "Try again";
+            PushNow(target, key);
+        }
         if (why == null) why = GuestReason(target);
         if (why != null)
         {
@@ -343,7 +352,7 @@ internal static partial class InteractableSync
                 CoopLog.Once("InteractableSync.receive", "coop: an interactable state for " + key + " arrived but no object in the scene matched it");
                 return;
             }
-            if (!Of(target, Stateful)) return;
+            if (!Of(target, Stateful) || EditingHere(target)) return;
             string json = Decode(b64);
             if (json == null) return;
             if (SaveData.Busy || !Apply(target, key, json))

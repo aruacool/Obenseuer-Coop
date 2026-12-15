@@ -222,6 +222,12 @@ internal static class GuestGateHooks
 
     public static bool DialogueFunnelPrefix(InteractableTalk __instance, ref bool __result)
     {
+        // One talk on the screen at a time: while this player watches a shared talk no NPC can open another one here.
+        if (GroupTalkMirror.Active)
+        {
+            __result = false;
+            return false;
+        }
         bool host = false;
         try
         {

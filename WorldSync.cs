@@ -479,6 +479,15 @@ internal static class WorldSync
         heldWould += would;
     }
 
+    // For the log: what the shared clock is doing on this game.
+    public static string ClockState()
+    {
+        if (Session.IsHost) return "the host's own clock";
+        if (ownClock == null) return "not following the host's clock";
+        if (waitingForClock || Time.unscaledTime - sampleAt > StaleAfter) return "no clock from the host for " + (Time.unscaledTime - sampleAt).ToString("0", Inv) + " s";
+        return samplePaused ? "the host's game is paused or at speed 0" : "the host's clock is running";
+    }
+
     private static void LogHeld(float now)
     {
         if (heldCount == 0 || now - heldSince < HeldLogSeconds) return;

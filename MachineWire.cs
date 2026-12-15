@@ -10,6 +10,8 @@ using System.Globalization;
 //   MTRAP|area|trap                   empty a rat trap for the guest (trap = the trap item's world id)
 //   MFUEL|area|tank|litres            the guest filled a minitrain tank by this much
 //   MTANK|area|tank|litres            the authority's fuel level for a tank
+//   MTAKE|area|giver|taken|names      the guest used an item giver (taken 1 or 0), names are the relays to fire
+//   MGIVER|area|giver|amount|can      the authority's state of an item giver
 internal static class MachineWire
 {
     public const string Channel = "machine";
@@ -19,6 +21,9 @@ internal static class MachineWire
     public const string KindFuel = "MFUEL";
     public const string KindTank = "MTANK";
     public const string KindPaid = "MPAID";
+    public const string KindTake = "MTAKE";
+    public const string KindGiver = "MGIVER";
+    public const int MaxGiver = 100000;
     public const int MaxPayId = 999999;
     public const string FireMoney = "money";
     public const string FireRelays = "relays";
@@ -65,6 +70,16 @@ internal static class MachineWire
         return KindTank + "|" + Clean(area) + "|" + Clean(tank) + "|" + litres.ToString("R", Inv);
     }
 
+    public static string Take(string area, string key, bool taken, string[] names)
+    {
+        return KindTake + "|" + Clean(area) + "|" + Clean(key) + "|" + (taken ? "1" : "0") + "|" + (names == null ? "" : Clean(string.Join(",", names)));
+    }
+
+    public static string Giver(string area, string key, int amount, bool can)
+    {
+        return KindGiver + "|" + Clean(area) + "|" + Clean(key) + "|" + amount.ToString(Inv) + "|" + (can ? "1" : "0");
+    }
+
     public static bool TryParse(string text, out MachineMsg msg)
     {
         msg = null;
@@ -95,6 +110,25 @@ internal static class MachineWire
                 if (!IsName(names[i])) return false;
             }
             msg = new MachineMsg(f[0], f[1], f[2], 0, f[3], names, 0f);
+            return true;
+        }
+        if (f[0] == KindTake && f.Length == 5)
+        {
+            if (f[3] != "0" && f[3] != "1") return false;
+            string[] relays = f[4].Length == 0 ? new string[0] : f[4].Split(',');
+            if (relays.Length > MaxNames || (relays.Length == 0 && f[3] == "0")) return false;
+            for (int i = 0; i < relays.Length; i++)
+            {
+                if (!IsName(relays[i])) return false;
+            }
+            msg = new MachineMsg(f[0], f[1], f[2], f[3] == "1" ? 1 : 0, null, relays, 0f);
+            return true;
+        }
+        if (f[0] == KindGiver && f.Length == 5)
+        {
+            int amount;
+            if (!int.TryParse(f[3], NumberStyles.AllowLeadingSign, Inv, out amount) || amount < -1 || amount > MaxGiver || (f[4] != "0" && f[4] != "1")) return false;
+            msg = new MachineMsg(f[0], f[1], f[2], amount, f[4], null, 0f);
             return true;
         }
         if (f[0] == KindPaid && f.Length == 5)

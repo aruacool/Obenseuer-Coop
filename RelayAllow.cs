@@ -35,6 +35,16 @@ internal static class RelayAllow
         return false;
     }
 
+    // What a selection panel may call when a guest presses it on its own screen: each of these already reaches the
+    // others by itself (the elevator asks the area's authority, a doorphone starts this player's own talk).
+    public static bool OwnScreenCall(string[] chain, string method)
+    {
+        if (chain == null || string.IsNullOrEmpty(method)) return false;
+        if (Array.IndexOf(chain, "Elevator") >= 0) return method == "Call";
+        if (Array.IndexOf(chain, "InteractableTalk") >= 0) return method == "Interact";
+        return Array.IndexOf(chain, "ChangeDialogueVariableValue") >= 0;
+    }
+
     // A call that fires another relay: its outputs are checked too.
     public static bool Follows(string[] chain, string method)
     {

@@ -48,8 +48,9 @@ internal static class GroupTalkHost
                         vote.Answer(from, m.Yes);
                         Resolve();
                     }
-                    else if (live != null && !live.IsEnded && live.Id == m.Id && invited.Remove(from) && m.Yes && !Gone(from))
+                    else if (live != null && !live.IsEnded && live.Id == m.Id && m.Yes && !Gone(from) && invited.Remove(from))
                     {
+                        // A No keeps the invite: pressing the NPC later still joins.
                         if (AreaOf(from) == null || AreaOf(from) != AreaOf(live.Starter))
                         {
                             To(from, GroupTalkWire.End(m.Id));

@@ -18,6 +18,13 @@ internal static class RelayAllowTests
         Assert(!RelayAllow.SafeCall(new[] { "PlayerEffects", "MonoBehaviour" }, "AddEffect"), "an unknown component was allowed");
         Assert(!RelayAllow.SafeCall(new string[0], "x"), "a call without a target was allowed");
 
+        Assert(RelayAllow.OwnScreenCall(new[] { "Elevator", "MonoBehaviour" }, "Call"), "an elevator button was refused");
+        Assert(RelayAllow.OwnScreenCall(new[] { "InteractableTalk", "Interactable" }, "Interact"), "a doorphone was refused");
+        Assert(RelayAllow.OwnScreenCall(new[] { "ChangeDialogueVariableValue", "MonoBehaviour" }, "ChangeValueInt"), "a doorphone's apartment choice was refused");
+        Assert(!RelayAllow.OwnScreenCall(new[] { "Elevator", "MonoBehaviour" }, "TogglePower"), "another elevator call was allowed");
+        Assert(!RelayAllow.OwnScreenCall(new[] { "Door", "Interactable" }, "Unlock"), "an unshared panel call was allowed");
+        Assert(!RelayAllow.OwnScreenCall(null, "Call"), "a panel call without a target was allowed");
+
         Assert(RelayAllow.Follows(new[] { "Relay", "MonoBehaviour" }, "triggerOutputs"), "a chained relay was not followed");
         Assert(!RelayAllow.Follows(new[] { "Animator" }, "triggerOutputs"), "a non-relay was followed");
         Assert(!RelayAllow.Follows(new[] { "RelayGoToPrison", "Relay", "MonoBehaviour" }, "triggerOutputs"), "a prison relay was followed instead of refused");

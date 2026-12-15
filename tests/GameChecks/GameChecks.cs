@@ -252,6 +252,30 @@ class GameChecks
         catch (TargetInvocationException) { }
         Check(closed.GetValue(controller) != null, "a conversation closed without a close callback gets an empty one");
     }
+    static void Has(string type, string member, Type kind)
+    {
+        Type t = game.GetType(type);
+        FieldInfo f = t == null ? null : t.GetField(member, All);
+        Check(f != null && (kind == null || f.FieldType == kind), type + "." + member + " is still there");
+    }
+    // Members the mod reaches by name for guests at keypads, panels, signs and item givers and for a watcher's camera.
+    static void GuestUse()
+    {
+        Has("Keypad", "open", typeof(bool));
+        Has("Keypad", "onSuccess", game.GetType("Relay"));
+        Has("KeypadUI", "currentKeypad", game.GetType("Keypad"));
+        Has("EditableSign", "editing", game.GetType("EditableSign"));
+        Has("InteractableItemGiver", "currentAmount", typeof(int));
+        Has("InteractableItemGiver", "onInteract", game.GetType("Relay"));
+        Has("InteractableItemGiver", "onInteractFailed", game.GetType("Relay"));
+        Has("ThirdPersonCameraController", "firstpersonSoftLock", typeof(bool));
+        Has("ThirdPersonCameraController", "lookAtTarget", null);
+        Type giver = game.GetType("InteractableItemGiver");
+        Check(giver.GetMethod("UpdateState", All) != null && giver.GetMethod("RefillItemGiver", All) != null && giver.GetProperty("HasInfiniteAmount", All) != null, "item giver state methods are still there");
+        Check(game.GetType("EditableSign").GetMethod("StopEditing", All, null, new[] { typeof(bool) }, null) != null, "EditableSign.StopEditing(bool) is still there");
+        foreach (string name in new[] { "TriggerSuccess", "TriggerFailure" })
+            Check(game.GetType("Keypad").GetMethod(name, All, null, Type.EmptyTypes, null) != null, "Keypad." + name + " is still there");
+    }
     static void Menus()
     {
         Check((string)Call("GroupTalkPrompt","Clean","Malone\nPetronis")=="Malone Petronis","invite names stay on one line");
@@ -285,7 +309,7 @@ class GameChecks
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

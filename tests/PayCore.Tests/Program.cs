@@ -897,6 +897,11 @@ internal static class Program
         Check(MachineWire.TryParse(MachineWire.Paid("A", "k", 42, true), out m) && m.Kind == MachineWire.KindPaid && m.Index == 42 && m.Amount == 1f, "paid ok");
         Check(MachineWire.TryParse(MachineWire.Paid("A", "k", 7, false), out m) && m.Index == 7 && m.Amount == 0f, "paid refused");
         Check(MachineWire.TryParse("MFIRE|A|k|money|", out m) && m.Index == 0, "a payment without id still parses (no answer expected)");
+        Check(MachineWire.TryParse(MachineWire.Take("A", "k", true, new string[0]), out m) && m.Kind == MachineWire.KindTake && m.Index == 1 && m.Names.Length == 0, "take without relays");
+        Check(MachineWire.TryParse(MachineWire.Take("A", "k", false, new[] { "onInteract" }), out m) && m.Index == 0 && m.Names[0] == "onInteract", "take with a relay");
+        Check(!MachineWire.TryParse("MTAKE|A|k|0|", out m) && !MachineWire.TryParse("MTAKE|A|k|2|onInteract", out m), "a take that says nothing is refused");
+        Check(MachineWire.TryParse(MachineWire.Giver("A", "k", 3, false), out m) && m.Kind == MachineWire.KindGiver && m.Index == 3 && m.What == "0", "giver state");
+        Check(MachineWire.TryParse(MachineWire.Giver("A", "k", -1, true), out m) && m.Index == -1 && !MachineWire.TryParse("MGIVER|A|k|-2|1", out m), "giver state range");
 
         PendingPays pays = new PendingPays();
         PendingPays.Pay p1 = pays.Add(5, false, "k", 9UL, 0f);
