@@ -45,6 +45,42 @@ internal static partial class WorldShip
         return null;
     }
 
+    private const float ReadyEvery = 0.25f;
+    private static float readyCheckedAt = -1000f;
+    private static string readyReason = "";
+    private static bool readyKnown;
+
+    // Why this game cannot save and ship its world at this moment, "" when it can. The framework's own check reads
+    // the file system, so it is made at most four times a second. Logs each change once.
+    public static string NotReadyReason(bool inWorld)
+    {
+        float now = Time.unscaledTime;
+        if (readyKnown && now - readyCheckedAt < ReadyEvery) return readyReason;
+        readyCheckedAt = now;
+        string reason;
+        try
+        {
+            reason = HostReadyRule.Reason(inWorld, SaveController.Loading, Changelevel.changeLevelDelayActive, inWorld ? SaveRefusal() : null, !inWorld || SaveSlots.CanSaveNow);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("WorldShip.NotReadyReason", e);
+            reason = "the readiness check failed";
+        }
+        if (!readyKnown || reason != readyReason)
+        {
+            CoopLog.Log.Info(reason.Length == 0 ? "coop: the host's world is ready to ship to a guest" : "coop: the host's world is not ready to ship: " + reason);
+        }
+        readyKnown = true;
+        readyReason = reason;
+        return reason;
+    }
+
+    public static void ForgetReady()
+    {
+        readyKnown = false;
+    }
+
     public static string PendingSaveReason()
     {
         if (SaveController.Loading) return "the host is still loading a scene";

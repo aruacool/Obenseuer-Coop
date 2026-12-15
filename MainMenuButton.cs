@@ -507,7 +507,7 @@ internal static partial class MainMenuButton
                 (Session.AreaOf(id) == null ? "In menu" : "In world");
             SetText(locations[i], filled ? role : "");
         }
-        SetText(message, Session.JoinPending ? Session.JoinPendingText : Message());
+        SetText(message, Session.JoinShown ? Session.JoinPendingText : Message());
     }
 
     internal static string Message()
@@ -518,6 +518,8 @@ internal static partial class MainMenuButton
         if (Session.Notice.Length > 0) return Session.Notice;
         string block = Session.JoinBlock();
         if (block.Length > 0) return block;
+        string waiting = Session.AutoJoinText;
+        if (waiting.Length > 0) return waiting;
         return Hint();
     }
 

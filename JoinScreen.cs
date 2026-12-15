@@ -19,7 +19,7 @@ internal static class JoinScreen
     {
         if (!Session.IsInLobby || Session.IsHost) return JoinStages.Step.None;
         GuestSession.Phase phase = GuestSession.Current;
-        return JoinStages.Of(Session.JoinPending, Session.JoinAccepted, phase == GuestSession.Phase.Placing, phase == GuestSession.Phase.Loading,
+        return JoinStages.Of(Session.JoinShown, Session.JoinAccepted, phase == GuestSession.Phase.Placing, phase == GuestSession.Phase.Loading,
             phase == GuestSession.Phase.Loaded, GuestWorld.SpawnPending, GuestSession.Following);
     }
 

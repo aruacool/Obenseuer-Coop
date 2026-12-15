@@ -155,7 +155,7 @@ internal static partial class Session
             return;
         }
         if (MainMenu.Instance == null) return;
-        if (!ReloadHostInWorld) return;
+        if (!ReloadHostInWorld || !HostReady) return;
         if (Time.unscaledTime - reloadJoinAt < ReloadJoinRetry) return;
         reloadJoinAt = Time.unscaledTime;
         string block = JoinBlock();
@@ -164,12 +164,16 @@ internal static partial class Session
             CoopLog.Log.Info("coop: the reload join is blocked: " + block);
             return;
         }
-        if (JoinWorld())
-        {
-            hostReload = false;
-            ClearReloadState();
-            CoopLog.Log.Info("coop: the reload wait is over, the host's new world was requested");
-            MainMenuButton.JoinStateChanged();
-        }
+        // The automatic join takes over from here: it asks, asks again after a refusal and gives up only after 15 s.
+        hostReload = false;
+        ClearReloadState();
+        invited = true;
+        invitedAt = Time.unscaledTime;
+        autoStart = -1f;
+        lastAutoJoinAt = -1000f;
+        lastRefusal = "";
+        notice = "";
+        CoopLog.Log.Info("coop: the reload wait is over, the host's new world is ready, the auto join takes over");
+        MainMenuButton.JoinStateChanged();
     }
 }

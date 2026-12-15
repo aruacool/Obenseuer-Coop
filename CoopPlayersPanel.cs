@@ -161,7 +161,7 @@ internal static class CoopPlayersPanel
         {
             row.Line = Join("connected", Where(id, self, area, inWorld));
         }
-        else if (self && Session.JoinPending)
+        else if (self && Session.JoinShown)
         {
             row.Line = "joining";
         }

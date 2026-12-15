@@ -13,8 +13,6 @@ internal static partial class Session
     private const float HostInterval = 2f;
     private const float HostStale = 6f;
     private const int MaxTextLength = 64;
-    private const float AutoJoinRetry = 2f;
-    private const float AutoJoinWindow = 15f;
     private const float JoinAnswerTimeout = 20f;
     private const float WorldSendTimeout = 90f;
     public const int MaxMembers = 4;
@@ -25,6 +23,9 @@ internal static partial class Session
     private static ulong knownHost;
     private static bool hostInWorld;
     private static bool hostSavesOff;
+    private static bool hostReady;
+    private static string hostWhy = "";
+    private static string lastRefusal = "";
     private static string hostScene = "";
     private static string hostBuild = "";
     private static float hostSeenAt = StallClock.NeverSeen;
@@ -92,6 +93,35 @@ internal static partial class Session
     public static bool HostInWorld
     {
         get { return IsGuest && hostInWorld && Time.unscaledTime - hostSeenAt < HostStale; }
+    }
+
+    // The host's game says it can save and send its world now (older hosts: whenever it is in a world).
+    public static bool HostReady
+    {
+        get { return HostInWorld && hostReady; }
+    }
+
+    // The automatic join is waiting for the host or trying to join.
+    public static bool AutoJoinArmed
+    {
+        get { return invited && IsGuest && !hostReload; }
+    }
+
+    // A join request is shown as "Joining world" once the host accepted it, or when the guest asked by hand.
+    public static bool JoinShown
+    {
+        get { return joinPending && (joinAccepted || !AutoJoinArmed); }
+    }
+
+    // What the panel says while the automatic join waits for the host's game.
+    public static string AutoJoinText
+    {
+        get
+        {
+            if (!AutoJoinArmed || !HostInWorld) return "";
+            if (!hostReady) return (hostWhy.Length > 0 ? "Waiting: " + hostWhy : "Waiting for " + DisplayName(HostId) + "'s game to be ready") + ". You will join by yourself.";
+            return "Joining " + DisplayName(HostId) + "'s world...";
+        }
     }
 
     public static bool LocalInWorld
@@ -263,6 +293,18 @@ internal static partial class Session
 
     public static bool JoinWorldManual()
     {
+        string block = JoinBlock();
+        if (block.Length == 0) notice = "";
+        if (block.Length == 0 && !HostReady)
+        {
+            // The host is in a world but its game cannot ship it yet: the press arms the automatic join.
+            invited = true;
+            invitedAt = Time.unscaledTime;
+            autoStart = -1f;
+            lastRefusal = "";
+            CoopLog.Log.Info("coop: join pressed while the host's game is not ready, the auto join is armed");
+            return true;
+        }
         invited = false;
         return JoinWorld();
     }
@@ -276,7 +318,7 @@ internal static partial class Session
             return;
         }
         if (!joinQueue.Contains(guest)) joinQueue.Enqueue(guest);
-        Ack(guest, true, "queued");
+        Ack(guest, JoinRefusal.AckAccepted, "queued");
     }
 
     public static void SayGoodbye()
@@ -534,6 +576,8 @@ internal static partial class Session
         invited = true;
         invitedAt = Time.unscaledTime;
         autoStart = -1f;
+        lastRefusal = "";
+        CoopLog.Log.Info("coop: an invite arrived, the auto join is armed");
         Join(id);
         MainMenuButton.OpenOnInvite();
     }
@@ -560,7 +604,9 @@ internal static partial class Session
         invited = true;
         invitedAt = Time.unscaledTime;
         autoStart = -1f;
-        CoopLog.Log.Info("coop: the host is in a world, joining it automatically");
+        lastRefusal = "";
+        notice = "";
+        CoopLog.Log.Info("coop: the host is in a world, the auto join is armed");
     }
 
     private static void AutoJoinTick()
@@ -569,12 +615,18 @@ internal static partial class Session
         if (!invited || !IsGuest)
         {
             autoStart = -1f;
+            if (invited && (Lobby.Status == LobbyStatus.Offline || Lobby.Status == LobbyStatus.Hosting))
+            {
+                invited = false;
+                CoopLog.Log.Info("coop: the auto join is disarmed, this game is " + Lobby.Status + " and not a guest");
+            }
             return;
         }
         if (worldReceived || GuestSession.InHostWorld || JoinAccepted)
         {
             invited = false;
             autoStart = -1f;
+            CoopLog.Log.Info("coop: the auto join is done, the host took the request");
             return;
         }
         if (MainMenu.Instance == null)
@@ -589,17 +641,17 @@ internal static partial class Session
             return;
         }
         float now = Time.unscaledTime;
-        if (autoStart < 0f) autoStart = now;
-        if (now - autoStart > AutoJoinWindow)
+        AutoJoinStep step = AutoJoinRule.Next(HostReady, joinPending, now, ref autoStart, lastAutoJoinAt);
+        if (step == AutoJoinStep.Wait || step == AutoJoinStep.Hold) return;
+        if (step == AutoJoinStep.GiveUp)
         {
             invited = false;
             autoStart = -1f;
             if (joinPending) ClearJoinPending();
-            notice = "Could not join " + DisplayName(HostId) + "'s world within " + (int)AutoJoinWindow + " s. Press Join world to try again.";
-            CoopLog.Log.Info("coop: the auto join gave up after " + AutoJoinWindow + " s of the host being in a world");
+            notice = "Could not join " + DisplayName(HostId) + "'s world within " + (int)AutoJoinRule.Window + " s." + (lastRefusal.Length > 0 ? " The host said: " + lastRefusal + "." : "") + " Press Join world to try again.";
+            CoopLog.Log.Info("coop: the auto join gave up after " + AutoJoinRule.Window + " s of the host being ready, last answer: " + (lastRefusal.Length > 0 ? lastRefusal : "none"));
             return;
         }
-        if (joinPending || now - lastAutoJoinAt < AutoJoinRetry) return;
         lastAutoJoinAt = now;
         string block = JoinBlock();
         if (block.Length > 0)
@@ -609,6 +661,7 @@ internal static partial class Session
             CoopLog.Log.Info("coop: the auto join is blocked: " + block);
             return;
         }
+        CoopLog.Log.Info("coop: auto join attempt, " + (now - autoStart).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s into the window");
         JoinWorld();
     }
 

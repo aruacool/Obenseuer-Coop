@@ -41,7 +41,9 @@ internal static partial class Session
     {
         string scene = GameRefs.AreaId;
         bool inWorld = LocalInWorld;
-        string text = "HST|" + (inWorld ? "1" : "0") + "|" + (inWorld ? scene : "") + "|" + Core.GameBuild + "|" + (LocalSavesDisabled() ? "1" : "0") + "|" + TimerScale.Wire();
+        string notReady = inWorld ? WorldShip.NotReadyReason(true) : "";
+        if (!inWorld) WorldShip.ForgetReady();
+        string text = HstWire.Format(inWorld, scene, Core.GameBuild, LocalSavesDisabled(), TimerScale.Wire(), notReady);
         if (text == sentHost && Time.unscaledTime < nextHostSend) return;
         sentHost = text;
         nextHostSend = Time.unscaledTime + HostInterval;
@@ -50,50 +52,71 @@ internal static partial class Session
 
     private static void HandleHost(string text)
     {
-        string[] parts = text.Split('|');
-        bool five = parts.Length == 5;
-        bool six = parts.Length == 6;
-        if ((!five && !six && parts.Length != 4) || (parts[1] != "0" && parts[1] != "1") || ((five || six) && parts[4] != "0" && parts[4] != "1") || parts[2].Length > MaxTextLength || parts[3].Length > MaxTextLength)
+        HstInfo hst;
+        if (!HstWire.TryParse(text, out hst))
         {
             CoopLog.Log.Debug("world.host", "ignored malformed HST");
             return;
         }
-        bool inWorld = parts[1] == "1" && parts[2].Length > 0;
-        bool savesOff = (five || six) && parts[4] == "1";
-        if (inWorld != hostInWorld || parts[2] != hostScene)
+        bool inWorld = hst.InWorld;
+        if (inWorld != hostInWorld || hst.Scene != hostScene)
         {
-            CoopLog.Log.Info("host " + (inWorld ? "is in " + parts[2] : "is not in a world") + ", build " + parts[3] + ", saves off " + savesOff);
+            CoopLog.Log.Info("host " + (inWorld ? "is in " + hst.Scene : "is not in a world") + ", build " + hst.Build + ", saves off " + hst.SavesOff);
+        }
+        if (hst.Ready != hostReady || hst.Why != hostWhy)
+        {
+            CoopLog.Log.Info("coop: the host's game is " + (hst.Ready ? "ready" : "not ready") + " to send its world" + (hst.Why.Length > 0 ? ": " + hst.Why : "") + (invited ? " (the auto join is armed)" : ""));
         }
         bool cameIn = inWorld && !hostInWorld;
         hostInWorld = inWorld;
-        hostSavesOff = savesOff;
+        hostReady = hst.Ready;
+        hostWhy = hst.Why;
+        hostSavesOff = hst.SavesOff;
         if (cameIn) ArmAutoJoin();
-        hostScene = parts[2];
-        hostBuild = parts[3];
-        if (six) TimerScale.FromHost(parts[5]);
+        hostScene = hst.Scene;
+        hostBuild = hst.Build;
+        if (hst.Scale != null) TimerScale.FromHost(hst.Scale);
         hostSeenAt = Time.unscaledTime;
         NoteHostPacket(inWorld);
     }
 
     private static void HandleAck(string text)
     {
-        string[] parts = text.Split(new char[] { '|' }, 3);
-        if (parts.Length != 3 || (parts[1] != "0" && parts[1] != "1"))
+        string kind, reason;
+        if (!JoinRefusal.TryParseAck(text, out kind, out reason))
         {
             CoopLog.Log.Debug("world.ack", "ignored malformed WACK");
             return;
         }
-        if (parts[1] == "1")
+        if (kind == JoinRefusal.AckAccepted)
         {
             notice = "";
             joinAccepted = true;
             joinAskedAt = Time.unscaledTime;
-            CoopLog.Log.Info("host accepted the join request " + parts[2]);
+            CoopLog.Log.Info("host accepted the join request " + reason);
             return;
         }
-        notice = "Join refused: " + parts[2];
+        lastRefusal = reason;
         ClearJoinPending();
-        CoopLog.Log.Info("host refused the join request: " + parts[2]);
+        bool canArm = IsGuest && MainMenu.Instance != null && !hostReload && !worldReceived && !GuestSession.InHostWorld && !GuestSession.Active;
+        bool armedAfter, showReason;
+        AckEffect.Of(kind, invited && IsGuest, canArm, out armedAfter, out showReason);
+        if (armedAfter && !invited)
+        {
+            invited = true;
+            invitedAt = Time.unscaledTime;
+            autoStart = -1f;
+        }
+        if (!armedAfter) invited = false;
+        if (!showReason)
+        {
+            // The host's game is busy for now. No message: the join goes on by itself, from a manual press too.
+            CoopLog.Log.Info("host cannot send its world yet: " + reason + (armedAfter ? ", the auto join asks again" : ", no auto join to retry"));
+            return;
+        }
+        notice = "Join refused: " + reason;
+        autoStart = -1f;
+        CoopLog.Log.Info("host refused the join request for good" + (armedAfter ? "" : ", the auto join is stopped") + ": " + reason);
     }
 
     private static void OnWorldReceived(WorldShip.WorldTicket ticket)
@@ -136,15 +159,15 @@ internal static partial class Session
     {
         if (GameRefs.LocalPlayer == null || GameRefs.AreaId == null)
         {
-            Ack(guest, false, "the host is not in a world");
+            Refuse(guest, "the host is not in a world");
             return false;
         }
         if (WorldShip.SendTo(guest))
         {
-            Ack(guest, true, "");
+            Ack(guest, JoinRefusal.AckAccepted, "");
             return true;
         }
-        Ack(guest, false, WorldShip.Refusal);
+        Refuse(guest, WorldShip.Refusal);
         return false;
     }
 
@@ -157,9 +180,16 @@ internal static partial class Session
         }
     }
 
-    private static void Ack(ulong guest, bool accepted, string reason)
+    private static void Ack(ulong guest, string kind, string reason)
     {
-        Send(guest, WorldChannel, "WACK|" + (accepted ? "1" : "0") + "|" + reason, true);
+        Send(guest, WorldChannel, JoinRefusal.Ack(kind, reason), true);
+    }
+
+    private static void Refuse(ulong guest, string reason)
+    {
+        bool transient = JoinRefusal.IsTransient(reason);
+        CoopLog.Log.Info("coop: the join request from " + DisplayName(guest) + " is refused" + (transient ? " for now" : " for good") + ": " + reason);
+        Ack(guest, JoinRefusal.AckKind(transient), reason);
     }
 
     private static void ResetHost()
@@ -167,6 +197,8 @@ internal static partial class Session
         ClearJoinPending();
         ClearHostReload();
         hostInWorld = false;
+        hostReady = false;
+        hostWhy = "";
         hostSavesOff = false;
         hostSeenAt = StallClock.NeverSeen;
         sentHost = "";

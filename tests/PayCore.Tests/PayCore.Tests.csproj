@@ -55,5 +55,6 @@
     <Compile Include="../../FallGuardRule.cs" />
     <Compile Include="../../ClockStep.cs" />
     <Compile Include="../../ContainerBudget.cs" />
+    <Compile Include="../../JoinRule.cs" />
   </ItemGroup>
 </Project>
