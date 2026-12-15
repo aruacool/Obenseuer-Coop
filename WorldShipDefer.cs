@@ -18,6 +18,34 @@ internal static partial class WorldShip
         hostLoadAt = Time.unscaledTime;
     }
 
+    // The framework refuses every save while this player sleeps or waits, as the single-player game never saves then. In
+    // co-op that kept the others from changing area until the host was up again, and the game's own save has no such
+    // limit: nothing about the rest is in a save. Only an arrest still counts. The type is put back before anything
+    // else runs.
+    private static bool PastRest(Func<bool> ask)
+    {
+        WaitingController w = WaitingController.instance;
+        if (w == null || !HostReadyRule.RestAllowsSave((int)w.waitingType)) return ask();
+        WaitingController.Type was = w.waitingType;
+        w.waitingType = WaitingController.Type.None;
+        try { return ask(); }
+        finally { w.waitingType = was; }
+    }
+
+    private static bool CanSave()
+    {
+        return PastRest(() => SaveSlots.CanSaveNow);
+    }
+
+    private static bool SaveNow()
+    {
+        WaitingController w = WaitingController.instance;
+        bool resting = w != null && w.waitingType != WaitingController.Type.None;
+        bool ok = PastRest(SaveSlots.SaveNow);
+        if (ok && resting) CoopLog.Log.Info("coop: the host is " + w.waitingType + ", the world is saved for the guest anyway");
+        return ok;
+    }
+
     // Why the host's game will not save right now, in words a player can act on (the same checks the framework's
     // SaveSlots.SaveNow makes). Null when nothing specific was found.
     public static string SaveRefusal()
@@ -25,7 +53,7 @@ internal static partial class WorldShip
         try
         {
             if (DialogueController.instance != null && DialogueController.instance.DialogueActive) return "the host is in a conversation";
-            if (WaitingController.instance != null && WaitingController.instance.waitingType != WaitingController.Type.None) return "the host is waiting or sleeping";
+            if (WaitingController.instance != null && WaitingController.instance.waitingType == WaitingController.Type.Arrest) return "the host is being arrested";
             if (Death.instance != null && Death.instance.dead) return "the host is dead";
             if (Crime.instance != null && Crime.instance.ArrestInProgress) return "the host is being arrested";
             if (SleepEventController.instance != null && SleepEventController.instance.eventInProgress) return "the host is in a sleep event";
@@ -60,7 +88,7 @@ internal static partial class WorldShip
         string reason;
         try
         {
-            reason = HostReadyRule.Reason(inWorld, SaveController.Loading, Changelevel.changeLevelDelayActive, inWorld ? SaveRefusal() : null, !inWorld || SaveSlots.CanSaveNow);
+            reason = HostReadyRule.Reason(inWorld, SaveController.Loading, Changelevel.changeLevelDelayActive, inWorld ? SaveRefusal() : null, !inWorld || CanSave());
         }
         catch (Exception e)
         {
@@ -87,7 +115,7 @@ internal static partial class WorldShip
         if (SaveData.Busy) return "the game is still busy saving or loading";
         if (string.IsNullOrEmpty(GameRefs.AreaId)) return "the host is not in a world yet";
         if (Time.unscaledTime - hostLoadAt < SceneSettle) return "the host changed scene " + (int)(Time.unscaledTime - hostLoadAt) + " s ago";
-        if (!SaveSlots.CanSaveNow) return "the game is not ready to save yet, a load, a wait, a death or a dialogue is still running";
+        if (!CanSave()) return "the game is not ready to save yet, a load, an arrest, a death or a dialogue is still running";
         return null;
     }
 }

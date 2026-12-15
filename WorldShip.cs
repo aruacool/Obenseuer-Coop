@@ -142,7 +142,7 @@ internal static partial class WorldShip
         if (Session.LocalSavesDisabled()) return Refuse("the host's difficulty has saving turned off");
         if (state != SendState.Idle) return Refuse("another ticket is still being made");
         if (!Session.Peers.Contains(guestSteamId)) return Refuse(guestSteamId + " is not a lobby member");
-        if (!SaveSlots.SaveNow())
+        if (!SaveNow())
         {
             if (followTicket)
             {

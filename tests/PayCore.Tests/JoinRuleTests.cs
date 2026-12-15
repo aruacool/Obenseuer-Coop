@@ -8,6 +8,8 @@ internal static class JoinRuleTests
 {
     public static void Run()
     {
+        for (int rest = 1; rest <= 12; rest++) Assert(HostReadyRule.RestAllowsSave(rest) == (rest != 9), "a sleeping, passed out or waiting host can still ship its world, an arrested one cannot: " + rest);
+        Assert(!HostReadyRule.RestAllowsSave(0), "awake needs no exception");
         Ready();
         Hst();
         Refusals();

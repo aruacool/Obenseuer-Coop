@@ -173,11 +173,14 @@ internal static class TimeSpeed
     {
         try
         {
-            if (!overridden) return;
+            // A save made while the host rests must not keep the speed of that rest.
+            WaitingController controller = WaitingController.instance;
+            bool resting = Session.IsInLobby && Session.IsHost && controller != null && (controller.IsSleeping || controller.IsWaiting);
+            if (!overridden && !resting) return;
             TimeOfDayAzure time = TimeOfDayAzure.instance;
             if (time == null) return;
             savedOverride = true;
-            Apply(time, BaseWant());
+            Apply(time, resting ? Normal : BaseWant());
         }
         catch (Exception e)
         {

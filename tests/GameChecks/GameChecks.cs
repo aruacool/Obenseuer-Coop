@@ -288,6 +288,10 @@ class GameChecks
         foreach (string list in (string[])mod.GetType("DeadPanels").GetField("Holds", All).GetValue(null)) Has("GameController", list, null);
         Check(game.GetType("CollectibleItem").GetMethod("InvokeActions", All, null, Type.EmptyTypes, null) != null, "held use still goes through InvokeActions");
         Has("CollectibleItem", "amount", typeof(int));
+        Type rest = game.GetType("WaitingController").GetNestedType("Type", All);
+        Has("WaitingController", "waitingType", rest);
+        Check((int)Enum.Parse(rest, "None") == 0 && (int)Enum.Parse(rest, "Arrest") == 9 && Enum.GetValues(rest).Length == 13, "the kinds of rest are numbered as the save rule expects");
+        Has("ShowVersion", "Versiontext", null);
         Check(game.GetType("WaitingController").GetMethod("Sleep", All, null, new[] { typeof(int) }, null).ReturnType == typeof(bool), "WaitingController.Sleep(seconds) is still there");
     }
     static void Menus()

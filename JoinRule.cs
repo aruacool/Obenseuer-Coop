@@ -5,6 +5,15 @@ using System;
 // guest's automatic join sends, waits or gives up.
 internal static class HostReadyRule
 {
+    private const int Awake = 0;
+    private const int Arrest = 9;
+
+    // The game's kinds of rest (WaitingController.Type): asleep, passed out or any wait may be saved past, an arrest may not.
+    internal static bool RestAllowsSave(int rest)
+    {
+        return rest > Awake && rest != Arrest;
+    }
+
     // Why the host cannot ship its world right now, in words for the log and for the waiting guest. Empty when it can.
     internal static string Reason(bool inWorld, bool loading, bool changeDelay, string saveRefusal, bool canSave)
     {
