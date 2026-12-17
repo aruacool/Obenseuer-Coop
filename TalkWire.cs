@@ -28,6 +28,7 @@ internal static class TalkWire
     private const int MaxReason = 120;
     private const int MaxValue = 200;
     private const int MaxNewVariable = 128;
+    private const string WriteKind = "TVARS";
     private const string VarKind = "V";
     private const string FieldKind = "F";
     private const string HostVarKind = "THVAR";
@@ -119,13 +120,19 @@ internal static class TalkWire
     public static void Apply(TalkMsg m)
     {
         object value = Decode(m.Type, m.Value);
-        if (m.Kind == VarKind) DialogueLua.SetVariable(m.Table, value);
+        if (IsVariable(m)) DialogueLua.SetVariable(m.Table, value);
         else DialogueLua.SetTableField(m.Table, m.Element, m.Field, value);
     }
 
     public static bool IsWrite(TalkMsg m)
     {
-        return m.Kind == VarKind || m.Kind == FieldKind;
+        return m.Kind == WriteKind;
+    }
+
+    // A write sets a dialogue variable, or else a field of an NPC, item, place or quest.
+    public static bool IsVariable(TalkMsg m)
+    {
+        return m.Kind == WriteKind && m.Field == null;
     }
 
     public static bool Valid(TalkMsg m, out string reason)
@@ -139,7 +146,7 @@ internal static class TalkWire
                 reason = "unknown type";
                 return false;
             }
-            if (m.Kind == VarKind)
+            if (IsVariable(m))
             {
                 if (m.Table == null || m.Table.Length == 0)
                 {
@@ -194,7 +201,7 @@ internal static class TalkWire
     {
         try
         {
-            return m != null && m.Kind == VarKind && m.Table != null && !DialogueLua.DoesVariableExist(m.Table);
+            return m != null && IsVariable(m) && m.Table != null && !DialogueLua.DoesVariableExist(m.Table);
         }
         catch (Exception e)
         {
@@ -363,7 +370,7 @@ internal static class TalkWire
         try
         {
             if (payload == null) return false;
-            string[] f = payload.Split('|');
+            string[] f = payload.Split(new[] { '|' });
             TalkMsg m = new TalkMsg();
             m.Kind = f[0];
             m.Raw = payload;

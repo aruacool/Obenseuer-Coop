@@ -27,6 +27,13 @@ foreach ($method in ($unity.Methods | Where-Object Name -in '.cctor','op_Equalit
     }
     $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
 }
+# Lua asks whether this is a debug build before it runs a script; that is native too.
+$debug = $engine.MainModule.GetType('UnityEngine.Debug').Methods | Where-Object Name -eq 'get_isDebugBuild'
+$debug.ImplAttributes = [Mono.Cecil.MethodImplAttributes]::IL
+$debug.Body = [Mono.Cecil.Cil.MethodBody]::new($debug)
+$il = $debug.Body.GetILProcessor()
+$il.Emit([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0)
+$il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
 $engine.Write("$dir\Offline.dll")
 $engine.Dispose()
 Copy-Item "$dir\Offline.dll" "$dir\UnityEngine.CoreModule.dll" -Force

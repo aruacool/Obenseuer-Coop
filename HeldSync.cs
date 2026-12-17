@@ -30,6 +30,7 @@ internal static class HeldSync
     {
         public GameObject Model;
         public readonly Dictionary<string, Snd> Sounds = new Dictionary<string, Snd>();
+        public bool Guitar;
         public bool GripRead;
         public bool HasGrip;
         public Vector3 GripAt, GripAlong, GripBlade;
@@ -44,6 +45,8 @@ internal static class HeldSync
         public HeldWire.Hand RightBuilt;
         public HeldWire.Hand LeftBuilt;
         public AudioSource Source;
+        // The figure strums until then: single notes have short gaps between them.
+        public float PlaysUntil;
     }
 
     private static readonly Dictionary<ulong, Peer> peers = new Dictionary<ulong, Peer>();
@@ -57,7 +60,8 @@ internal static class HeldSync
     private static readonly HashSet<int> described = new HashSet<int>();
     private static readonly HashSet<string> noted = new HashSet<string>();
     internal const string Auto = "*";
-    private const ulong MirrorId = 0;
+    internal const ulong MirrorId = 0;
+    private const float PlayOn = 0.8f;
     private static float nextWatch;
     private static int watchLines;
     private static bool installed;
@@ -351,6 +355,7 @@ internal static class HeldSync
                 Smoking.Remote(from, itemId);
                 return;
             }
+            if (SwingSync.Handle(from, text)) return;
             string emote;
             float into;
             if (EmoteWire.Parse(text, out emote, out into))
@@ -396,6 +401,8 @@ internal static class HeldSync
                     if (smoking) Note("smokehide." + pair.Key, "held: the right-hand item is hidden while the figure smokes");
                 }
             }
+            else FigurePose.Stop(anim, FigurePose.Layer.Swing);
+            Strum(anim, p);
         }
         if (gone == null) return;
         foreach (ulong id in gone) Forget(id);
@@ -413,7 +420,8 @@ internal static class HeldSync
         built = want;
         Kit kit = KitOf(want.ItemId);
         if (kit == null || kit.Model == null) return;
-        Transform bone = Bone(anim, "", rightHand);
+        Transform chest = GuitarChest(anim, kit);
+        Transform bone = chest ?? Bone(anim, "", rightHand);
         if (bone == null)
         {
             Note("nobone." + want.ItemId, "held: no hand bone on the figure for item " + want.ItemId);
@@ -422,7 +430,9 @@ internal static class HeldSync
         // A pivot in the palm, turned like the bone, its scale cancelling the bone's: the item under it keeps its own
         // proportions however it is turned (scaled on the bone itself, a turned item was stretched along the wrong axes).
         string palmFrom;
-        Vector3 palm = PalmOf(bone, anim, rightHand, out palmFrom);
+        Vector3 palm = Vector3.zero;
+        if (chest == null) palm = PalmOf(bone, anim, rightHand, out palmFrom);
+        else palmFrom = "the guitar animation";
         obj = new GameObject("Coop held " + want.ItemId);
         obj.transform.SetParent(bone, false);
         obj.transform.localPosition = palm;
@@ -437,7 +447,14 @@ internal static class HeldSync
         ReadGrip(kit, model);
         Vector3 grip = obj.transform.position;
         string placed = "centred";
-        if (kit.HasGrip)
+        MeshFilter guitar = chest == null ? null : model.GetComponentInChildren<MeshFilter>(true);
+        if (guitar != null)
+        {
+            model.transform.rotation = chest.rotation * FigureClips.GuitarTurn * Quaternion.Inverse(Quaternion.Inverse(model.transform.rotation) * guitar.transform.rotation);
+            model.transform.position += chest.position + chest.rotation * FigureClips.GuitarAt - guitar.transform.position;
+            placed = "in front of the chest";
+        }
+        else if (kit.HasGrip)
         {
             // A long tool: the handle through the fist (the hand bone's z), the head ahead of the figure, the blade toward
             // the fingers; gripped near the handle's end.
@@ -535,6 +552,28 @@ internal static class HeldSync
         string top = "?";
         for (; t != null; t = t.parent) if (!t.gameObject.activeSelf) top = t.name;
         return top;
+    }
+
+    // A figure with a guitar holds it in front of the chest, and strums while its notes sound.
+    private static void Strum(Animator anim, Peer p)
+    {
+        if (anim == null) return;
+        bool guitar = (p.RightObj != null && p.RightObj.activeSelf && KitOf(p.Right.ItemId).Guitar) || (p.LeftObj != null && p.LeftObj.activeSelf && KitOf(p.Left.ItemId).Guitar);
+        float now = Time.unscaledTime;
+        if (p.Source != null && p.Source.isPlaying) p.PlaysUntil = now + PlayOn;
+        if (guitar) FigurePose.Play(anim, FigurePose.Layer.GuitarHold, FigureClips.Get(FigureClips.GuitarHold), 0f);
+        else FigurePose.Stop(anim, FigurePose.Layer.GuitarHold);
+        if (guitar && now < p.PlaysUntil) FigurePose.Play(anim, FigurePose.Layer.GuitarPlay, FigureClips.Get(FigureClips.GuitarPlay), 0f);
+        else FigurePose.Stop(anim, FigurePose.Layer.GuitarPlay);
+    }
+
+    // The chest the guitar hangs on, null when this body cannot hold it that way.
+    private static Transform GuitarChest(Animator anim, Kit kit)
+    {
+        EmoteClip clip = kit.Guitar ? FigureClips.Get(FigureClips.GuitarHold) : null;
+        if (clip == null) return null;
+        for (int i = 0; i < clip.Bones.Length; i++) if (FigurePose.Bone(anim, clip.Bones[i]) == null) return null;
+        return FigurePose.Bone(anim, FigureClips.GuitarBone);
     }
 
     private static void Drop(ref GameObject obj, ref HeldWire.Hand built)
@@ -645,6 +684,7 @@ internal static class HeldSync
             GameObject wield = UnityEngine.Object.Instantiate(eq.wieldPrefab, holder.transform);
             try
             {
+                kit.Guitar = wield.GetComponentInChildren<WieldableGuitar>(true) != null;
                 PlayerHandItems.IPlayerHandItem hand = wield.GetComponent<PlayerHandItems.IPlayerHandItem>();
                 GameObject third = hand == null ? null : hand.objectThirdPerson;
                 GameObject first = hand == null ? null : hand.objectFirstPerson;
@@ -895,6 +935,11 @@ internal sealed class HeldFollow : MonoBehaviour
     public Quaternion Turn = Quaternion.identity;
 
     private void LateUpdate()
+    {
+        Step();
+    }
+
+    internal void Step()
     {
         if (Target == null)
         {

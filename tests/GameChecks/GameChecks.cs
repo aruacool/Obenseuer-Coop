@@ -310,6 +310,48 @@ class GameChecks
         foreach (MethodInfo m in walk.GetMethods(All)) if (m.Name == "Animate" && m.GetParameters().Length == 1) velocity = m.GetParameters()[0].ParameterType;
         Check(velocity != null && velocity.Name == "Vector3", "NPC walking takes a velocity");
         Check(walk.GetField("updateDisabled", All) != null, "NPC walking can be driven from outside");
+        // A line's script sets its variables inside the Lua interpreter: the real one runs here.
+        Assembly talks = Assembly.Load("Assembly-CSharp-firstpass");
+        Type lua = talks.GetType("PixelCrushers.DialogueSystem.Lua"), dialogueLua = talks.GetType("PixelCrushers.DialogueSystem.DialogueLua");
+        Check(talks.GetType("PixelCrushers.DialogueSystem.ConversationModel").GetMethod("ExecuteEntry", All) != null, "a conversation line still runs its script");
+        MethodInfo raw = lua.GetMethod("RunRaw", All, null, new[] { typeof(string), typeof(bool), typeof(bool) }, null);
+        Check(raw != null, "scripts still go through Lua.RunRaw");
+        // Its first use empties the tables, so that comes before they are filled.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(dialogueLua.TypeHandle);
+        raw.Invoke(null, new object[] { "Variable = {}; Actor = {}; Actor[\"Hank_M\u00f6belmann\"] = {}", false, true });
+        raw.Invoke(null, new object[] { "Variable[\"PassmoreKnowsPassword\"] = true;\nActor[\"Hank_M\u00f6belmann\"].Start = 2", false, true });
+        MethodInfo valueOf = mod.GetType("DialogueProbe").GetMethod("ValueOf", All);
+        object known = valueOf.Invoke(null, new[] { dialogueLua.GetMethod("GetVariable", new[] { typeof(string) }).Invoke(null, new object[] { "PassmoreKnowsPassword" }) });
+        Check(known is bool && (bool)known, "a variable set by a line's script reads back as it is sent");
+        object start = valueOf.Invoke(null, new[] { dialogueLua.GetMethod("GetTableField", new[] { typeof(string), typeof(string), typeof(string) }).Invoke(null, new object[] { "Actor", "Hank_M\u00f6belmann", "Start" }) });
+        Check(start is float && (float)start == 2f, "and so does an NPC's field");
+        // What a guest's talk sets goes out, is read by the host, and lands in the host's own dialogue state.
+        raw.Invoke(null, new object[] { "Variable[\"PassmoreKnowsPassword\"] = false; Actor[\"Hank_M\u00f6belmann\"].Start = 0", false, true });
+        Type talkWire = mod.GetType("TalkWire");
+        foreach (object sent in new[] { talkWire.GetMethod("Var", All).Invoke(null, new object[] { "n-1", "PassmoreKnowsPassword", true }), talkWire.GetMethod("Field", All).Invoke(null, new object[] { "n-1", "Actor", "Hank_M\u00f6belmann", "Start", 2f }) })
+        {
+            object[] read = { sent, null };
+            Check((bool)talkWire.GetMethod("TryParse", All).Invoke(null, read) && (bool)talkWire.GetMethod("IsWrite", All).Invoke(null, new[] { read[1] }), "the host takes it as a write: " + sent);
+            object[] valid = { read[1], null };
+            Check((bool)talkWire.GetMethod("Valid", All).Invoke(null, valid), "and accepts it (" + valid[1] + ")");
+            talkWire.GetMethod("Apply", All).Invoke(null, new[] { read[1] });
+        }
+        known = valueOf.Invoke(null, new[] { dialogueLua.GetMethod("GetVariable", new[] { typeof(string) }).Invoke(null, new object[] { "PassmoreKnowsPassword" }) });
+        start = valueOf.Invoke(null, new[] { dialogueLua.GetMethod("GetTableField", new[] { typeof(string), typeof(string), typeof(string) }).Invoke(null, new object[] { "Actor", "Hank_M\u00f6belmann", "Start" }) });
+        Check(known is bool && (bool)known && start is float && (float)start == 2f, "the host knows Passmore's password and the NPC's step after a guest's talk");
+        Check(game.GetType("TaskController").GetMethod("ObjectiveActive", new[] { typeof(string), typeof(string) }) != null, "a quest step can be looked up");
+        // The shared mail pile, the shower's flags and the tool swing.
+        Has("MailController", "receivedMail", null);
+        Has("MailController", "parcelCard", null);
+        foreach (string part in new[] { "onMailAmount", "onMailTaken", "onMailReceived", "mode" }) Has("Mailbox", part, null);
+        Check((int)Enum.Parse(game.GetType("Mailbox").GetNestedType("Mode", All), "Receive") == 0, "the mailbox by the door is of the receiving kind");
+        Check(game.GetType("RandommailSender").GetMethod("CurrentTime", All) != null && game.GetType("Mailbox").GetMethod("TakeMail", All) != null, "the daily mail and taking mail are still there");
+        Has("InteractableShower", "showerOn", typeof(bool));
+        Has("InteractableShower", "waterOn", typeof(bool));
+        Check(game.GetType("InteractableShower").GetMethod("StopWater", All, null, Type.EmptyTypes, null) != null, "a shower can stop its water");
+        Has("WieldableItem.MeleeWeapon", "holdStarted", typeof(bool));
+        foreach (string step in new[] { "onPrimaryUse", "Use", "PrimaryStopHold" }) Check(game.GetType("WieldableItem.MeleeWeapon").GetMethod(step, All, null, Type.EmptyTypes, null) != null, "MeleeWeapon." + step + " is still there");
+        foreach (string clip in new[] { "twerk", "sit", "guitar_hold", "guitar_play", "swing" }) Check(mod.GetManifestResourceInfo(clip + ".emote") != null, "the animation " + clip + " is in the mod file");
         Check(game.GetType("WaitingController").GetMethod("Sleep", All, null, new[] { typeof(int) }, null).ReturnType == typeof(bool), "WaitingController.Sleep(seconds) is still there");
     }
     static void Menus()

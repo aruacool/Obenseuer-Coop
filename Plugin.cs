@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.26";
+    public const string LobbyVersion = "0.12.2-dtail.27";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -75,6 +75,8 @@ public class Plugin : BaseUnityPlugin
         if (!RecyclerHooks.Install()) CoopLog.Log.Error("the recycler hooks did not install, a guest's leftover recycler credit is not paid out on close");
         if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
         if (!JournalSync.Install()) CoopLog.Log.Error("the note and recipe hooks did not install, notes and recipes stay with the player who got them");
+        if (!SwingSync.Install()) CoopLog.Log.Error("the swing hooks did not install, others do not see your swings");
+        if (!MailSync.Install()) CoopLog.Log.Error("the mail hooks did not install, every player keeps their own mail at the tenement door");
         if (!StashHooks.Install()) CoopLog.Log.Error("the stash hooks did not install, a guest's furniture stash is not shared with the host");
         CoopLog.Log.Info("coop: " + QuestTalkScan.SelfCheck());
         if (!GroupTalkHooks.Install()) CoopLog.Log.Error("the group talk hooks did not install, quest talks are not mirrored to the other players");
@@ -182,6 +184,7 @@ public class Plugin : BaseUnityPlugin
         if (!Session.Register(ContainerWire.Channel, OnContainer)) CoopLog.Log.Error("channel " + ContainerWire.Channel + " is owned by another mod, container sharing is off");
         if (!Session.Register(GuestProfile.Channel, GuestProfile.OnChannel)) CoopLog.Log.Error("channel " + GuestProfile.Channel + " is owned by another mod, guest profiles are off");
         if (!Session.Register(JournalWire.Channel, JournalSync.Handle)) CoopLog.Log.Error("channel " + JournalWire.Channel + " is owned by another mod, notes and recipes are not shared");
+        if (!Session.Register(MailWire.Channel, MailSync.Handle)) CoopLog.Log.Error("channel " + MailWire.Channel + " is owned by another mod, the mail at the tenement door is not shared");
         if (!Session.Register(ItemWire.Channel, OnItem)) CoopLog.Log.Error("channel " + ItemWire.Channel + " is owned by another mod, floor item sync is off");
         if (!Session.Register(TrainWire.Channel, OnTrain)) CoopLog.Log.Error("channel " + TrainWire.Channel + " is owned by another mod, train sync is off");
         if (ElevatorHooks.Ready && !Session.Register(ElevatorWire.Channel, OnElevator)) CoopLog.Log.Error("channel " + ElevatorWire.Channel + " is owned by another mod, elevator sync is off");
@@ -290,6 +293,7 @@ public class Plugin : BaseUnityPlugin
             OwnBody.Tick();
             FrameProbe.Mark("OwnBody.Tick");
             JournalSync.Tick();
+            MailSync.Tick();
             FrameProbe.Mark("JournalSync.Tick");
             GroupTalkHost.Tick();
             FrameProbe.Mark("GroupTalkHost.Tick");
@@ -505,6 +509,7 @@ public class Plugin : BaseUnityPlugin
             SaunaGuest.Reset();
             ShopHost.Reset();
             ShopGuest.Reset();
+            MailSync.Reset();
             QuestHost.Reset();
             QuestGuest.Reset();
             TenantActions.Reset();

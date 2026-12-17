@@ -24,6 +24,8 @@ internal static class TalkHost
     private static string interactNpc;
     private static float interactAt;
     private static string closePending;
+    private const string HostLine = "host";
+    private static float nextRepair;
     private const float InteractWindow = 3f;
 
     private sealed class Held
@@ -111,6 +113,7 @@ internal static class TalkHost
                 if (DialogueManager.isConversationActive && ConversantIs(npc)) DialogueManager.StopConversation();
                 CoopLog.Log.Debug("talk.close", "closed the host's own talk on " + npc);
             }
+            PassmorePassword();
             Flush();
             if (locks.Count == 0) return;
             float now = Time.unscaledTime;
@@ -322,6 +325,7 @@ internal static class TalkHost
         held.Writes++;
         held.At = Time.unscaledTime;
         Apply(m, true);
+        if (!TalkWire.IsVariable(m)) Keep(m.Table + "." + m.Element + "." + m.Field, TalkWire.Field(HostLine, m.Table, m.Element, m.Field, TalkWire.Decode(m.Type, m.Value)));
         foreach (ulong peer in Session.Peers)
         {
             if (peer == from) continue;
@@ -359,7 +363,7 @@ internal static class TalkHost
             {
                 applying--;
             }
-            if (log) CoopLog.Log.Info("coop: applied a talk " + (m.Kind == "V" ? "variable " + m.Table : "field " + m.Table + "." + m.Element + "." + m.Field) + " from a guest");
+            if (log) CoopLog.Log.Info("coop: applied a talk " + (TalkWire.IsVariable(m) ? "variable " + m.Table : "field " + m.Table + "." + m.Element + "." + m.Field) + " from a guest");
         }
         catch (Exception e)
         {
@@ -376,12 +380,7 @@ internal static class TalkHost
             string payload = TalkWire.HostVar(name, value);
             string seen;
             if (shared.TryGetValue(name, out seen) && seen == payload) return;
-            if (!shared.ContainsKey(name) && shared.Count >= MaxShared)
-            {
-                CoopLog.Once("TalkHost.Shared", "coop: the host holds " + MaxShared + " shared dialogue variables, the rest of this session is not broadcast");
-                return;
-            }
-            shared[name] = payload;
+            if (!Keep(name, payload)) return;
             if (applying > 0) return;
             foreach (ulong peer in Session.Peers)
             {
@@ -392,6 +391,51 @@ internal static class TalkHost
         {
             CoopLog.Once("TalkHost.NoteVariable", e);
         }
+    }
+
+    // What a line of the host's own talk set on an NPC: the guests get it the way they get each other's.
+    public static void NoteField(string table, string element, string field, object value)
+    {
+        try
+        {
+            if (!Active || TalkWire.Blocked(element + "." + field)) return;
+            string name = table + "." + element + "." + field;
+            string payload = TalkWire.Field(HostLine, table, element, field, value);
+            string seen;
+            if (shared.TryGetValue(name, out seen) && seen == payload) return;
+            if (!Keep(name, payload)) return;
+            foreach (ulong peer in Session.Peers) Queue(peer, name, payload);
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("TalkHost.NoteField", e);
+        }
+    }
+
+    // Remembered for players who arrive later.
+    private static bool Keep(string name, string payload)
+    {
+        if (!shared.ContainsKey(name) && shared.Count >= MaxShared)
+        {
+            CoopLog.Once("TalkHost.Shared", "coop: the host holds " + MaxShared + " shared dialogue variables, the rest of this session is not broadcast");
+            return false;
+        }
+        shared[name] = payload;
+        return true;
+    }
+
+    // Until dtail.27 the password a guest learned for Passmore did not reach the host, while the quest step that comes
+    // with it did. Nobody tells it twice, so a world left that way learns it from the step.
+    private static void PassmorePassword()
+    {
+        if (Time.unscaledTime < nextRepair) return;
+        nextRepair = Time.unscaledTime + 5f;
+        TaskController tasks = TaskController.instance;
+        if (!Active || tasks == null || !tasks.ObjectiveActive("GettingPassport5", "PassmoreCorrect24")) return;
+        Lua.Result known = DialogueLua.GetVariable("PassmoreKnowsPassword");
+        if (!known.isBool || known.asBool) return;
+        DialogueLua.SetVariable("PassmoreKnowsPassword", true);
+        CoopLog.Log.Info("coop: the quest says Passmore's password is known, but his door did not: it is now, for everyone");
     }
 
     private static void Want(ulong from)

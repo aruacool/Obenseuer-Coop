@@ -20,7 +20,6 @@ internal static class Puppet
     private const float ApplyRetryDelay = 0.25f;
     private const float ParamsRetryInterval = 1f;
     private const int MaxApplyFails = 20;
-    private const string SitParam = "SitArmsFolded";
     private static readonly FieldInfo BodyModels = typeof(Appearance).GetField("bodyModels", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
     private static readonly Dictionary<ulong, Figure> figures = new Dictionary<ulong, Figure>();
     private static readonly Dictionary<ulong, Look> looks = new Dictionary<ulong, Look>();
@@ -241,8 +240,9 @@ internal static class Puppet
         }
         if (Has(figure, "Crouch", AnimatorControllerParameterType.Bool)) figure.Anim.SetBool("Crouch", pose != null && pose.Crouching == true);
         if (Has(figure, "OnGround", AnimatorControllerParameterType.Bool)) figure.Anim.SetBool("OnGround", grounded);
-        if (Has(figure, SitParam, AnimatorControllerParameterType.Bool)) figure.Anim.SetBool(SitParam, seated);
-        else if (seated) CoopLog.Once("Puppet.sit", "the puppet controller has no " + SitParam + " bool, a seated peer is placed on the seat but keeps the standing pose");
+        // The player's own animations have no sitting: it is one of the mod's.
+        if (!seated) FigurePose.Stop(figure.Anim, FigurePose.Layer.Sit);
+        else if (FigurePose.Play(figure.Anim, FigurePose.Layer.Sit, FigureClips.Get(FigureClips.Sit), 0f) == null) CoopLog.Once("Puppet.sit", "coop: a seated figure has other bones, it stands on its seat");
         if (!grounded && Has(figure, "Jump", AnimatorControllerParameterType.Float))
         {
             figure.Anim.SetFloat("Jump", pose.VerticalSpeed ?? 0f, AnimDamp, dt);

@@ -1,4 +1,4 @@
-"""Needs rig.json and body.npz, the skeleton and a preview body read from the game files; they are game data and not in this repository.
+"""Needs rig.json, body.npz and guitar.npz, the skeleton, a preview body and the guitar read from the game files; they are game data and not in this repository.
 Rig kit: forward kinematics, skinning and a preview renderer for the game's player body.
 Unity space: left handed, x = the character's RIGHT, y = up, z = FORWARD (the face looks to +z). Metres. Quaternions are (x,y,z,w)."""
 import json, os, sys
@@ -48,18 +48,39 @@ def skin(local_rot=None, hips_offset=(0,0,0)):
     b = _B['bone']; v = np.einsum('vkij,vkj->vki', M[b], _B['local']) + P[b]
     return (v*_B['weight'][:,:,None]).sum(1)
 
-def render(local_rot=None, hips_offset=(0,0,0), yaw=0, size=360, pitch=8, text=None):
-    """yaw 0 = camera in front, 90 = camera at the character's right side, 180 = behind, 35/145 = three quarter."""
+GUITAR = np.load(os.path.join(HERE, 'guitar.npz'))
+def place(v, pos, rot): return np.array(v)@qmat(rot).T + np.asarray(pos, float)
+def guitar_prop(pos, rot):
+    """The game's guitar, mesh space -> character space with this position and rotation."""
+    return place(GUITAR['v'], pos, rot), GUITAR['tri'], np.tile([150,92,44],(len(GUITAR['tri']),1))
+def box(lo, hi, color):
+    x=np.array([[a,b,c] for a in (lo[0],hi[0]) for b in (lo[1],hi[1]) for c in (lo[2],hi[2])],float)
+    f=np.array([[0,1,3],[0,3,2],[4,6,7],[4,7,5],[0,4,5],[0,5,1],[2,3,7],[2,7,6],[0,2,6],[0,6,4],[1,5,7],[1,7,3]])
+    return x, f, np.tile(color,(12,1))
+PALM = {'hand.R': np.array([0.017,0.073,0.005]), 'hand.L': np.array([-0.017,0.073,0.005])}
+def tool_prop(local_rot=None, hips_offset=(0,0,0), hand='hand.R', sign=1):
+    """A stand-in hatchet the way the mod holds tools: the handle runs through the palm point along the hand bone's z
+    (the head on the +z side for sign=1), the blade edge toward the bone's +y."""
+    P,Q,S = fk(local_rot, hips_offset); i=INDEX[hand]; o=P[i]+qrot(Q[i], PALM[hand]*S[i]); out=[]
+    for v,t,c in (box((-.012,-.016,-.08),(.012,.016,.36*1),(120,84,50)), box((-.014,-.04,.28),(.014,.11,.36),(150,155,165))):
+        v=v*np.array([1,1,sign]); out.append((np.array([o+qrot(Q[i],p) for p in v]), t, c))
+    return out
+def render(local_rot=None, hips_offset=(0,0,0), yaw=0, size=360, pitch=8, text=None, props=()):
+    """props: list of (vertices in character space [n,3], triangles [m,3], colours [m,3]).
+    yaw 0 = camera in front, 90 = camera at the character's right side, 180 = behind, 35/145 = three quarter."""
     v = skin(local_rot, hips_offset); a=np.radians(yaw); c=np.radians(pitch)
     f = -np.array([np.sin(a)*np.cos(c), np.sin(c), np.cos(a)*np.cos(c)])      # view direction
     r = np.cross([0,1,0], f); r/=np.linalg.norm(r); u = np.cross(f, r)
     ctr = np.array([0,0.92,0]); scale = size/2.15
     pr = lambda w: np.c_[size/2+(w-ctr)@r*scale, size/2-(w-ctr)@u*scale]
-    xy = pr(v); z=(v-ctr)@f; t=_B['tri']; tv=v[t]
+    t=_B['tri']; color=_B['color']; body=len(t)
+    for pv,pt,pc in props: t=np.vstack([t,np.asarray(pt)+len(v)]); v=np.vstack([v,pv]); color=np.vstack([color,pc])
+    xy = pr(v); z=(v-ctr)@f; tv=v[t]
     n = np.cross(tv[:,1]-tv[:,0], tv[:,2]-tv[:,0]); n/= np.linalg.norm(n,axis=1,keepdims=True)+1e-9
-    face = n@f; keep = np.where(face<0)[0]
+    face = n@f; keep = np.where((face<0)|(np.arange(len(t))>=body))[0]
+    n = np.where(face[:,None]>0,-n,n)
     light = np.clip(n@(np.array([0.35,0.8,0])+-0.5*f),0,1)*0.65+0.35
-    col = np.clip(_B['color']*light[:,None],0,255).astype(int)
+    col = np.clip(color*light[:,None],0,255).astype(int)
     img = Image.new('RGB',(size,size),(226,228,232)); d = ImageDraw.Draw(img)
     for g in np.arange(-1,1.01,0.25):
         for p in ((np.array([[g,0,-1],[g,0,1]])),(np.array([[-1,0,g],[1,0,g]]))): d.line([tuple(q) for q in pr(p)], fill=(190,194,200))

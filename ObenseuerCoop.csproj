@@ -16,6 +16,10 @@
   <ItemGroup>
     <Compile Remove="tests/**" />
     <EmbeddedResource Include="emotes/twerk.emote" LogicalName="twerk.emote" />
+    <EmbeddedResource Include="emotes/sit.emote" LogicalName="sit.emote" />
+    <EmbeddedResource Include="emotes/guitar_hold.emote" LogicalName="guitar_hold.emote" />
+    <EmbeddedResource Include="emotes/guitar_play.emote" LogicalName="guitar_play.emote" />
+    <EmbeddedResource Include="emotes/swing.emote" LogicalName="swing.emote" />
   </ItemGroup>
 
   <ItemGroup>

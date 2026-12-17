@@ -42,6 +42,15 @@ internal sealed class EmoteClip
         }
     }
 
+    // The same for a clip that is played once: it stays on its last frame.
+    internal void AtOnce(float seconds, out int a, out int b, out float blend)
+    {
+        float at = Math.Max(0f, Math.Min(seconds * Fps, Frames - 1));
+        a = (int)at;
+        b = Math.Min(a + 1, Frames - 1);
+        blend = at - a;
+    }
+
     // The two frames around a time in the loop, and how far between them it is.
     internal void At(float seconds, out int a, out int b, out float blend)
     {

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using ObenseuerCore;
 using UnityEngine;
 
@@ -23,32 +22,15 @@ internal static class Emote
 
     private static readonly Dictionary<ulong, Dancer> dancers = new Dictionary<ulong, Dancer>();
     private static readonly List<ulong> gone = new List<ulong>();
-    private static EmoteClip clip;
-    private static bool clipTried;
     private static bool dancing;
     private static float startedAt;
     private static float nextSend;
     private static Transform dancedAs;
-    private static EmotePose own;
+    private static FigurePose own;
 
     private static EmoteClip Clip()
     {
-        if (clipTried) return clip;
-        clipTried = true;
-        try
-        {
-            using (Stream s = typeof(Emote).Assembly.GetManifestResourceStream("twerk.emote"))
-            {
-                if (s == null) throw new FileNotFoundException("twerk.emote is not in the mod file");
-                clip = EmoteClip.Read(s);
-            }
-            CoopLog.Log.Info("emote: twerk loaded, " + clip.Frames + " frames, " + clip.Length.ToString("0.0") + " s");
-        }
-        catch (Exception e)
-        {
-            CoopLog.Once("Emote.Clip", e);
-        }
-        return clip;
+        return FigureClips.Get(FigureClips.Twerk);
     }
 
     internal static bool Dancing
@@ -119,7 +101,7 @@ internal static class Emote
         if (!dancing) return;
         dancing = false;
         dancedAs = null;
-        if (own != null) own.End();
+        if (own != null) own.Stop(FigurePose.Layer.Emote);
         own = null;
         Drop(MirrorId);
         EmoteView.End();
@@ -149,9 +131,7 @@ internal static class Emote
     private static void Drop(ulong id)
     {
         if (!dancers.Remove(id)) return;
-        Animator anim = Puppet.AnimOf(id);
-        EmotePose pose = anim == null ? null : EmotePose.On(anim);
-        if (pose != null) pose.End();
+        FigurePose.Stop(Puppet.AnimOf(id), FigurePose.Layer.Emote);
     }
 
     public static void Tick()
@@ -176,14 +156,14 @@ internal static class Emote
                 }
                 Animator anim = Puppet.AnimOf(pair.Key);
                 if (anim == null || d.NoBody || Clip() == null) continue;
-                EmotePose pose = EmotePose.On(anim) ?? EmotePose.Play(anim, Clip(), now - d.StartedAt);
+                FigurePose pose = FigurePose.Play(anim, FigurePose.Layer.Emote, Clip(), now - d.StartedAt);
                 if (pose == null)
                 {
                     d.NoBody = true;
                     CoopLog.Log.Info("emote: the figure of " + Session.DisplayName(pair.Key) + " has other bones, the dance is not shown");
                     continue;
                 }
-                if (Mathf.Abs(pose.Seconds - (now - d.StartedAt)) > MaxDrift) pose.Seconds = now - d.StartedAt;
+                if (Mathf.Abs(pose.Seconds(FigurePose.Layer.Emote) - (now - d.StartedAt)) > MaxDrift) pose.Seek(FigurePose.Layer.Emote, now - d.StartedAt);
             }
             if (gone.Count == 0) return;
             foreach (ulong id in gone) Drop(id);
@@ -211,7 +191,7 @@ internal static class Emote
         }
         float seconds = Time.unscaledTime - startedAt;
         Animator body = GameRefs.LocalAnimator;
-        if (own == null && body != null && body.isActiveAndEnabled) own = EmotePose.Play(body, Clip(), seconds);
+        if (own == null && body != null && body.isActiveAndEnabled) own = FigurePose.Play(body, FigurePose.Layer.Emote, Clip(), seconds);
         if (Plugin.MirrorOn) Handle(MirrorId, EmoteWire.Twerk, seconds);
         if (Time.unscaledTime < nextSend) return;
         bool first = nextSend == 0f;

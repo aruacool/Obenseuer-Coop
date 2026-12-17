@@ -20,6 +20,8 @@
     <Compile Include="../../RenovationGuestJournal.cs" />
     <Compile Include="../../PayCore.cs" />
     <Compile Include="../../NpcGlide.cs" />
+    <Compile Include="../../MailWire.cs" />
+    <Compile Include="../../TalkScript.cs" />
     <Compile Include="../../BackgroundPolicy.cs" />
     <Compile Include="../../StallClock.cs" />
     <Compile Include="../../TripRoute.cs" />
@@ -61,5 +63,9 @@
     <Compile Include="../../EmoteWire.cs" />
     <Compile Include="../../EmoteClip.cs" />
     <EmbeddedResource Include="../../emotes/twerk.emote" LogicalName="twerk.emote" />
+    <EmbeddedResource Include="../../emotes/sit.emote" LogicalName="sit.emote" />
+    <EmbeddedResource Include="../../emotes/guitar_hold.emote" LogicalName="guitar_hold.emote" />
+    <EmbeddedResource Include="../../emotes/guitar_play.emote" LogicalName="guitar_play.emote" />
+    <EmbeddedResource Include="../../emotes/swing.emote" LogicalName="swing.emote" />
   </ItemGroup>
 </Project>

@@ -106,12 +106,27 @@ internal static partial class InteractableSync
         }
     }
 
+    private static readonly FieldInfo ShowerOn = AccessTools.Field(typeof(InteractableShower), "showerOn");
+    private static readonly FieldInfo WaterOn = AccessTools.Field(typeof(InteractableShower), "waterOn");
+    private static readonly MethodInfo StopWater = AccessTools.Method(typeof(InteractableShower), "StopWater", Type.EmptyTypes);
+
+    // A shower that arrives as off: the state has just written "no water" over the shower's own flag, and the game's
+    // stop does nothing for a shower without water, so the jet, its sound and the washing went on with the tap closed.
+    internal static void ShowerApplied(InteractableShower shower)
+    {
+        if (shower == null || ShowerOn == null || WaterOn == null || StopWater == null) return;
+        if ((bool)ShowerOn.GetValue(shower) && (bool)WaterOn.GetValue(shower)) return;
+        WaterOn.SetValue(shower, true);
+        StopWater.Invoke(shower, null);
+    }
+
     public static void ApplyPostfix(bool __result, Interactable target, string key)
     {
         try
         {
             if (!__result) return;
             RadioApplied(target, key);
+            ShowerApplied(target as InteractableShower);
             if (!CoopDebug.On("inter")) return;
             CoopDebug.Event("inter", "apply", "applied the state of " + TypeName(target) + " key " + key + " on this machine");
         }

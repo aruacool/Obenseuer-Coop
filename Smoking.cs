@@ -602,6 +602,12 @@ internal sealed class PuppetSmoke : MonoBehaviour
 
     private void LateUpdate()
     {
+        // While a baked animation runs on the body, it calls this after its own pose.
+        if (!FigurePose.Running(anim)) Step();
+    }
+
+    internal void Step()
+    {
         try
         {
             t += Time.unscaledDeltaTime;
