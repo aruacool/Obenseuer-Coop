@@ -14,6 +14,12 @@ internal static class HostReadyRule
         return rest > Awake && rest != Arrest;
     }
 
+    // Only card tables hold the Save button back, and saving is not switched off by the difficulty.
+    internal static bool CardsAllowSave(int blockers, int cardTables, bool byDifficulty)
+    {
+        return !byDifficulty && blockers > 0 && cardTables == blockers;
+    }
+
     // Why the host cannot ship its world right now, in words for the log and for the waiting guest. Empty when it can.
     internal static string Reason(bool inWorld, bool loading, bool changeDelay, string saveRefusal, bool canSave)
     {

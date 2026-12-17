@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.25";
+    public const string LobbyVersion = "0.12.2-dtail.26";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -70,6 +70,7 @@ public class Plugin : BaseUnityPlugin
         ProfileStore.Init();
         ProfileHooks.Install();
         GuestSaveHooks.Install();
+        if (!SeatLoad.Install()) CoopLog.Log.Error("the seat load hooks did not install, a guest who comes in while the host sits can get a stuck camera");
         GuestGateHooks.Install();
         if (!RecyclerHooks.Install()) CoopLog.Log.Error("the recycler hooks did not install, a guest's leftover recycler credit is not paid out on close");
         if (!BankHooks.Install()) CoopLog.Log.Error("the bank hooks did not install, a guest's bank panel is not limited to the currency exchange");
@@ -265,6 +266,7 @@ public class Plugin : BaseUnityPlugin
     private void LateUpdate()
     {
         GroupTalkMirror.LateTick();
+        Emote.LateTick();
     }
 
     private void Update()
@@ -640,8 +642,8 @@ public class Plugin : BaseUnityPlugin
             CoopLog.Once("Plugin.shop", "dropped an invalid shop message from " + from);
             return;
         }
-        if (Session.IsHost) ShopHost.Handle(from, msg);
-        else if (from == Session.HostId) ShopGuest.Handle(from, msg);
+        if (ShopWire.IsAnswer(msg.Kind)) ShopGuest.Handle(from, msg);
+        else ShopHost.Handle(from, msg);
     }
 
     private static void OnCraft(ulong from, string text)

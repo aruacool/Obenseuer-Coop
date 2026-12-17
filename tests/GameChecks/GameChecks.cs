@@ -292,9 +292,24 @@ class GameChecks
         Has("WaitingController", "waitingType", rest);
         Check((int)Enum.Parse(rest, "None") == 0 && (int)Enum.Parse(rest, "Arrest") == 9 && Enum.GetValues(rest).Length == 13, "the kinds of rest are numbered as the save rule expects");
         Has("ShowVersion", "Versiontext", null);
-        Has("ThirdPersonCameraCollision", "currentDistance", typeof(float));
-        Has("ThirdPersonCameraCollision", "firstpersonOnly", typeof(bool));
-        Has("ThirdPersonCameraCollision", "disableThirdPerson", typeof(bool));
+        Has("ThirdPersonCameraCollision", "distance", typeof(float));
+        Has("ThirdPersonCameraCollision", "disableCollisionUpdate", typeof(bool));
+        Has("PauseMenu", "saveDisabledList", null);
+        // Seats in a loaded save.
+        Has("InteractableChair", "playerSitting", typeof(bool));
+        Has("InteractableChair", "playerSittingGlobal", typeof(bool));
+        Has("InteractableLadder", "playerClimbing", typeof(bool));
+        Has("InteractableLadder", "playerClimbingGlobal", typeof(bool));
+        Has("ThirdPersonCameraController", "followPlayerDisabled", typeof(bool));
+        Has("ThirdPersonCameraController", "clampChairEnabled", typeof(bool));
+        foreach (string seat in new[] { "InteractableChair", "InteractableLadder", "ThirdPersonCameraController" })
+            Check(game.GetType(seat).GetMethod("OnLoadingGame", All | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null) != null, seat + " loads itself from a save");
+        // Walking NPCs: the animation takes a world velocity, and its own update can be held.
+        Type walk = game.GetType("NPCController").GetField("movementAnimation", All).FieldType;
+        Type velocity = null;
+        foreach (MethodInfo m in walk.GetMethods(All)) if (m.Name == "Animate" && m.GetParameters().Length == 1) velocity = m.GetParameters()[0].ParameterType;
+        Check(velocity != null && velocity.Name == "Vector3", "NPC walking takes a velocity");
+        Check(walk.GetField("updateDisabled", All) != null, "NPC walking can be driven from outside");
         Check(game.GetType("WaitingController").GetMethod("Sleep", All, null, new[] { typeof(int) }, null).ReturnType == typeof(bool), "WaitingController.Sleep(seconds) is still there");
     }
     static void Menus()

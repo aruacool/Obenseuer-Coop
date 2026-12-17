@@ -174,6 +174,8 @@ internal static class GuestGateHooks
                 GuestGate.Notice(GuestGate.KindShop, GuestGate.Text(GuestGate.KindShop));
                 return false;
             }
+            // The player who runs this area has its real shops, as the host has where the host is.
+            if (FreeRoam.IAmAuthority) return true;
             string key = ShopWire.KeyOf(shop);
             if (key == null)
             {

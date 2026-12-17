@@ -59,6 +59,12 @@ internal static partial class FreeRoam
         return id;
     }
 
+    // On the host: the stored copy of this area was made by a guest who ran it.
+    internal static bool FromGuest(string scene)
+    {
+        return scene != null && storedAt.ContainsKey(scene);
+    }
+
     private static bool HostReachable()
     {
         return Session.IsInLobby && Session.Peers.Contains(Session.HostId);

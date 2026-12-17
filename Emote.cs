@@ -11,9 +11,6 @@ internal static class Emote
     private const ulong MirrorId = 0;
     private const float Resend = 1f;
     private const float StaleAfter = 3.5f;
-    // The game zooms out to 4 at most.
-    private const float ViewDistance = 2.8f;
-    private const float FirstPersonBelow = 0.5f;
     private const float MoveSpeed = 0.4f;
     private const float MaxDrift = 0.25f;
 
@@ -33,10 +30,6 @@ internal static class Emote
     private static float nextSend;
     private static Transform dancedAs;
     private static EmotePose own;
-    private static bool viewChanged;
-    private static float viewBefore;
-    private static bool savingView;
-    private static float viewInSave;
 
     private static EmoteClip Clip()
     {
@@ -56,6 +49,16 @@ internal static class Emote
             CoopLog.Once("Emote.Clip", e);
         }
         return clip;
+    }
+
+    internal static bool Dancing
+    {
+        get { return dancing; }
+    }
+
+    internal static void LateTick()
+    {
+        if (dancing) EmoteView.Place();
     }
 
     internal static bool IsDancing(ulong peer)
@@ -83,9 +86,8 @@ internal static class Emote
             startedAt = Time.unscaledTime;
             nextSend = 0f;
             dancedAs = GameRefs.LocalPlayer;
-            ShowSelf();
-            CoopChat.Note("You are dancing. Move or type /twerk again to stop.");
-            CoopLog.Log.Info("emote: you started to twerk, " + (viewChanged ? "camera to third person" : "camera left as it is"));
+            bool seen = EmoteView.Begin();
+            CoopLog.Log.Info("emote: you started to twerk, " + (seen ? "the camera goes behind you" : "no camera to move"));
         }
         catch (Exception e)
         {
@@ -120,46 +122,9 @@ internal static class Emote
         if (own != null) own.End();
         own = null;
         Drop(MirrorId);
-        ViewBack();
+        EmoteView.End();
         if (Session.IsInLobby) Session.SendAll(HeldSync.Channel, EmoteWire.Stop(), true);
         CoopLog.Log.Info("emote: you stopped dancing (" + why + ")");
-    }
-
-    // The same zoom the mouse wheel does: the game itself then shows the body and keeps the camera out of walls.
-    private static void ShowSelf()
-    {
-        viewChanged = false;
-        ThirdPersonCameraCollision cam = ThirdPersonCameraCollision.instance;
-        if (cam == null || cam.firstpersonOnly || cam.disableThirdPerson || cam.currentDistance >= FirstPersonBelow) return;
-        viewBefore = cam.currentDistance;
-        cam.currentDistance = ViewDistance;
-        viewChanged = true;
-    }
-
-    private static void ViewBack()
-    {
-        if (!viewChanged) return;
-        viewChanged = false;
-        ThirdPersonCameraCollision cam = ThirdPersonCameraCollision.instance;
-        if (cam != null) cam.currentDistance = viewBefore;
-    }
-
-    // The game saves the camera distance: a save made during the dance keeps the player's own.
-    internal static void SaveBegin()
-    {
-        ThirdPersonCameraCollision cam = ThirdPersonCameraCollision.instance;
-        if (!viewChanged || cam == null) return;
-        viewInSave = cam.currentDistance;
-        cam.currentDistance = viewBefore;
-        savingView = true;
-    }
-
-    internal static void SaveEnd()
-    {
-        if (!savingView) return;
-        savingView = false;
-        ThirdPersonCameraCollision cam = ThirdPersonCameraCollision.instance;
-        if (viewChanged && cam != null) cam.currentDistance = viewInSave;
     }
 
     internal static void Handle(ulong from, string name, float seconds)
@@ -235,7 +200,7 @@ internal static class Emote
         if (!dancing) return;
         if (GameRefs.LocalPlayer == null || GameRefs.LocalPlayer != dancedAs)
         {
-            viewChanged = false;
+            EmoteView.Forget();
             Stop("the area changed");
             return;
         }

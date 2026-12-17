@@ -237,6 +237,7 @@ internal static class CoopUi
             if (SharedPause.Active && !BodyPicker.IsOpen && !Paused) DrawSharedPause();
             else if (BedHold.Holding && !BodyPicker.IsOpen && !Paused) DrawBedHold();
             else if (Solo.SleepingAlone && !BodyPicker.IsOpen && !Paused) DrawSleepAlone();
+            else if (Emote.Dancing && !BodyPicker.IsOpen && !Paused) DrawDancing();
             else if (!BodyPicker.IsOpen && !Paused) DrawBedInvite();
         }
         catch (Exception e)
@@ -355,6 +356,18 @@ internal static class CoopUi
         GUILayout.Label("Sleeping on your own", bedTitle);
         GUILayout.Label("You wake up rested in " + Mathf.CeilToInt(left) + " s. The others play on at normal speed.", bedSmall);
         GUILayout.Label("F8 gets you up now, without the rest.", bedSmall);
+        GUILayout.EndArea();
+    }
+
+    private static void DrawDancing()
+    {
+        BedStyles();
+        float w = Mathf.Min(400f, Screen.width - 40f), h = 74f;
+        Rect r = new Rect((Screen.width - w) / 2f, 18f, w, h);
+        Panel(r);
+        GUILayout.BeginArea(new Rect(r.x + 16, r.y + 8, w - 32, h - 14));
+        GUILayout.Label("You are dancing", bedTitle);
+        GUILayout.Label("Everyone here sees it. Move, or type /twerk again, to stop.", bedSmall);
         GUILayout.EndArea();
     }
 

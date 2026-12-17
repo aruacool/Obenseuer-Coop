@@ -9,7 +9,7 @@ internal static class NpcSync
     public const string Channel = "npc";
     private const float SendInterval = 0.2f;
     private const float Stale = 2f;
-    private const float Smoothing = 10f;
+    private const float TurnSpeed = 10f;
     private const float SnapDistance = 6f;
     private const int PerPacket = 12;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -17,7 +17,6 @@ internal static class NpcSync
     private static readonly Dictionary<int, Target> targets = new Dictionary<int, Target>();
     private static readonly Dictionary<int, NPCController> stopped = new Dictionary<int, NPCController>();
     private static readonly Dictionary<int, bool[]> before = new Dictionary<int, bool[]>();
-    private static System.Reflection.MethodInfo AnimateMethod;
     private static readonly StringBuilder sb = new StringBuilder();
     private static int sceneHandle = -1;
     private static bool wasAuthority;
@@ -26,9 +25,12 @@ internal static class NpcSync
 
     private struct Target
     {
+        public Vector3 From;
         public Vector3 Position;
+        public Vector3 Velocity;
         public float Yaw;
         public float At;
+        public float Interval;
     }
 
     public static void Tick()
@@ -93,7 +95,7 @@ internal static class NpcSync
         ulong auth = FreeRoam.AuthorityOf(here);
         bool hostHere = auth != 0UL && auth != Session.Me && Session.AreaOf(auth) == here;
         float dt = Time.deltaTime;
-        float blend = 1f - Mathf.Exp(-Smoothing * dt);
+        float blend = 1f - Mathf.Exp(-TurnSpeed * dt);
         bool talking = DialogueController.instance != null && DialogueController.instance.DialogueActive;
         List<int> drop = null;
         foreach (KeyValuePair<int, Target> pair in targets)
@@ -106,13 +108,16 @@ internal static class NpcSync
                 continue;
             }
             if (!stopped.ContainsKey(pair.Key)) Stop(pair.Key, npc);
-            if (talking) continue;
+            if (talking)
+            {
+                Animate(npc, Vector3.zero);
+                continue;
+            }
             Transform t = npc.transform;
-            Vector3 before = t.position;
-            if ((t.position - pair.Value.Position).sqrMagnitude > SnapDistance * SnapDistance) t.position = pair.Value.Position;
-            else t.position = Vector3.Lerp(t.position, pair.Value.Position, blend);
+            Target to = pair.Value;
+            t.position = Vector3.Lerp(to.From, to.Position, NpcGlide.Part(now, to.At, to.Interval));
             t.rotation = Quaternion.Euler(0f, Mathf.LerpAngle(t.eulerAngles.y, pair.Value.Yaw, blend), 0f);
-            Animate(npc, dt > 0f ? (t.position - before).magnitude / dt : 0f);
+            Animate(npc, NpcGlide.Walking(now, to.At, to.Interval) ? to.Velocity : Vector3.zero);
         }
         if (drop == null) return;
         for (int i = 0; i < drop.Count; i++)
@@ -139,7 +144,15 @@ internal static class NpcSync
                 if (f.Length != 5 || !int.TryParse(f[0], NumberStyles.Integer, Inv, out id) || !F(f[1], out x) || !F(f[2], out y) || !F(f[3], out z) || !F(f[4], out yaw)) continue;
                 if (!npcs.ContainsKey(id)) Index(true);
                 if (!npcs.ContainsKey(id)) continue;
-                targets[id] = new Target { Position = new Vector3(x, y, z), Yaw = yaw, At = now };
+                Vector3 to = new Vector3(x, y, z);
+                Target last;
+                bool known = targets.TryGetValue(id, out last);
+                float interval = NpcGlide.Interval(now, known ? last.At : now - SendInterval);
+                Vector3 from3 = npcs[id] == null ? to : npcs[id].transform.position;
+                bool jump = (from3 - to).sqrMagnitude > SnapDistance * SnapDistance;
+                Vector3 velocity = known && !jump ? (to - last.Position) / interval : Vector3.zero;
+                velocity.y = 0f;
+                targets[id] = new Target { From = jump ? to : from3, Position = to, Velocity = velocity, Yaw = yaw, At = now, Interval = interval };
             }
         }
         catch (Exception e)
@@ -175,14 +188,14 @@ internal static class NpcSync
         }
     }
 
-    private static void Animate(NPCController npc, float speed)
+    // The game's own walking animation, fed with the speed the NPC really has for the player who runs the area. Its own
+    // update is off meanwhile: it reads the local pathfinding, which is stopped, and would put the legs to rest again.
+    private static void Animate(NPCController npc, Vector3 velocity)
     {
         if (npc.movementAnimation == null) return;
-        if (AnimateMethod == null) AnimateMethod = HarmonyLib.AccessTools.Method(npc.movementAnimation.GetType(), "Animate", new[] { typeof(float) });
-        if (AnimateMethod == null) return;
         try
         {
-            AnimateMethod.Invoke(npc.movementAnimation, new object[] { speed });
+            npc.movementAnimation.Animate(velocity);
         }
         catch (Exception e)
         {
@@ -194,8 +207,9 @@ internal static class NpcSync
     {
         stopped[id] = npc;
         Pathfinding.IAstarAI saved = npc.GetComponent<Pathfinding.IAstarAI>();
-        before[id] = new[] { npc.activityDisabled, saved != null && saved.canMove, saved != null && saved.isStopped };
+        before[id] = new[] { npc.activityDisabled, saved != null && saved.canMove, saved != null && saved.isStopped, npc.movementAnimation != null && npc.movementAnimation.updateDisabled };
         npc.activityDisabled = true;
+        if (npc.movementAnimation != null) npc.movementAnimation.updateDisabled = true;
         Pathfinding.IAstarAI ai = npc.GetComponent<Pathfinding.IAstarAI>();
         if (ai != null)
         {
@@ -210,7 +224,7 @@ internal static class NpcSync
         if (!stopped.TryGetValue(id, out npc)) return;
         stopped.Remove(id);
         bool[] was;
-        if (!before.TryGetValue(id, out was)) was = new[] { false, true, false };
+        if (!before.TryGetValue(id, out was)) was = new[] { false, true, false, false };
         before.Remove(id);
         if (npc == null) return;
         try
@@ -222,6 +236,7 @@ internal static class NpcSync
                 ai.isStopped = was[2];
             }
             npc.activityDisabled = was[0];
+            if (npc.movementAnimation != null) npc.movementAnimation.updateDisabled = was[3];
         }
         catch (Exception e)
         {

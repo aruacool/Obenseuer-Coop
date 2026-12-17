@@ -7,6 +7,7 @@ internal static partial class WorldShip
     private const float SceneSettle = 6f;
     private static float hostLoadAt = -1000f;
     private static bool deferring;
+    private static readonly System.Reflection.FieldInfo SaveBlockers = HarmonyLib.AccessTools.Field(typeof(PauseMenu), "saveDisabledList");
 
     public static bool Deferred
     {
@@ -32,16 +33,49 @@ internal static partial class WorldShip
         finally { w.waitingType = was; }
     }
 
+    // A card game greys out the Save button, and the framework asks that button. In co-op nobody could join or change
+    // area for as long as the host played. The game is not part of a save (the stake is paid before it starts), so it
+    // does not stop one here; anything else that greys the button out still does.
+    internal static bool OnlyCards()
+    {
+        PauseMenu pause = PauseMenu.instance;
+        System.Collections.Generic.List<GameObject> blockers = pause == null || SaveBlockers == null ? null : SaveBlockers.GetValue(pause) as System.Collections.Generic.List<GameObject>;
+        if (blockers == null) return false;
+        int cards = 0;
+        for (int i = 0; i < blockers.Count; i++)
+        {
+            GameObject by = blockers[i];
+            if (by != null && by.GetComponent<CardGameTable>() != null) cards++;
+        }
+        return HostReadyRule.CardsAllowSave(blockers.Count, cards, Session.LocalSavesDisabled());
+    }
+
+    private static bool PastCards(Func<bool> ask)
+    {
+        UnityEngine.UI.Button button = SaveButton();
+        if (button == null || button.interactable || !OnlyCards()) return ask();
+        button.interactable = true;
+        try { return ask(); }
+        finally { button.interactable = false; }
+    }
+
+    private static UnityEngine.UI.Button SaveButton()
+    {
+        PauseMenu pause = PauseMenu.instance;
+        return pause == null || pause.saveMenuButton == null ? null : pause.saveMenuButton.GetComponent<UnityEngine.UI.Button>();
+    }
+
     private static bool CanSave()
     {
-        return PastRest(() => SaveSlots.CanSaveNow);
+        return PastRest(() => PastCards(() => SaveSlots.CanSaveNow));
     }
 
     private static bool SaveNow()
     {
         WaitingController w = WaitingController.instance;
         bool resting = w != null && w.waitingType != WaitingController.Type.None;
-        bool ok = PastRest(SaveSlots.SaveNow);
+        bool ok = PastRest(() => PastCards(SaveSlots.SaveNow));
+        if (ok && OnlyCards()) CoopLog.Log.Info("coop: the host is playing cards, the world is saved for the guest anyway");
         if (ok && resting) CoopLog.Log.Info("coop: the host is " + w.waitingType + ", the world is saved for the guest anyway");
         return ok;
     }
@@ -60,10 +94,10 @@ internal static partial class WorldShip
             if (Changelevel.changeLevelDelayActive || SaveController.Loading) return "the host is changing area";
             PauseMenu pause = PauseMenu.instance;
             if (pause != null && Time.timeScale == 0f && !pause.PauseIsActive()) return "the host's game is frozen outside the pause menu";
-            if (pause != null && pause.saveMenuButton != null)
+            UnityEngine.UI.Button button = SaveButton();
+            if (button != null && !button.interactable && !OnlyCards())
             {
-                UnityEngine.UI.Button button = pause.saveMenuButton.GetComponent<UnityEngine.UI.Button>();
-                if (button != null && !button.interactable) return "the host's game does not allow saving right now (its Save button is greyed out)";
+                return "the host's game does not allow saving right now (its Save button is greyed out)";
             }
         }
         catch (Exception e)

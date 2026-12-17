@@ -154,7 +154,7 @@ internal static class ShopGuestTrade
                 return false;
             }
             string text = buying ? ShopWire.ReqBuy(reqId, transfer.JoinEpoch, key, itemId, TradeAmount) : ShopWire.ReqSell(reqId, transfer.JoinEpoch, key, itemId, TradeAmount, oc, rm, ShopWire.MetaText(info.meta));
-            if (!Session.Send(Session.HostId, ShopWire.Channel, text, true))
+            if (!ShopGuest.Tell(text))
             {
                 ledger.Advance(transfer, TransferState.Refused);
                 GuestGate.Notice(GuestGate.KindShop, "The host could not be reached, the trade was not sent");
@@ -197,7 +197,7 @@ internal static class ShopGuestTrade
     private static void RetryTrade(float now)
     {
         Trade lost = pendingTrade;
-        if (lost.Attempts < TradeAttempts && ShopGuest.Shared && Session.Send(Session.HostId, ShopWire.Channel, lost.Text, true))
+        if (lost.Attempts < TradeAttempts && ShopGuest.Shared && ShopGuest.Tell(lost.Text))
         {
             lost.Attempts++;
             lost.SentAt = now;
@@ -350,8 +350,7 @@ internal static class ShopGuestTrade
     {
         try
         {
-            if (!Session.IsInLobby || Session.IsHost || Session.HostId == 0) return;
-            Session.Send(Session.HostId, ShopWire.Channel, ShopWire.Done(trade.ReqId, trade.Transfer.JoinEpoch), true);
+            if (!ShopGuest.Tell(ShopWire.Done(trade.ReqId, trade.Transfer.JoinEpoch))) return;
             CoopLog.Log.Info("coop: trade " + trade.ReqId + " was applied on the guest");
         }
         catch (Exception e)
@@ -369,8 +368,7 @@ internal static class ShopGuestTrade
     {
         try
         {
-            if (!Session.IsInLobby || Session.IsHost || Session.HostId == 0) return;
-            Session.Send(Session.HostId, ShopWire.Channel, ShopWire.Nack(reqId, epoch, key ?? "-"), true);
+            if (!ShopGuest.Tell(ShopWire.Nack(reqId, epoch, key ?? "-"))) return;
             CoopLog.Log.Info("coop: trade " + reqId + " was handed back to the host");
         }
         catch (Exception e)

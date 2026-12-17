@@ -38,7 +38,7 @@ internal static class ShopHooks
         try
         {
             if (shop == null || SaveData.Busy) return true;
-            if (!Session.IsHost)
+            if (!FreeRoam.IAmAuthority)
             {
                 ShopGuest.OnOpened(shop);
                 return true;
@@ -74,7 +74,7 @@ internal static class ShopHooks
             if (!wasOpen) return;
             wasOpen = false;
             if (ShopController.instance == null) return;
-            if (Session.IsHost) ShopHost.OnClosed(ShopController.instance.currentShop);
+            if (FreeRoam.IAmAuthority) ShopHost.OnClosed(ShopController.instance.currentShop);
             else ShopGuest.OnClosed(ShopController.instance.currentShop);
         }
         catch (Exception e)
@@ -98,6 +98,13 @@ internal static class ShopHooks
         try
         {
             if (!GuestSession.InHostWorld) return true;
+            if (FreeRoam.IAmAuthority)
+            {
+                // Trains are still the host's alone.
+                if (ShopController.instance == null || !(ShopController.instance.currentShop is TrainShop)) return true;
+                GuestGate.Notice(GuestGate.KindShop, "Train shops are not shared yet");
+                return false;
+            }
             if (!ShopGuest.Shared)
             {
                 GuestGate.Notice(GuestGate.KindShop, "Shops are not shared here");
@@ -133,7 +140,7 @@ internal static class ShopHooks
     {
         try
         {
-            if (!Session.IsHost || ShopController.instance == null) return;
+            if (!FreeRoam.IAmAuthority || ShopController.instance == null) return;
             ShopHost.Publish(ShopController.instance.currentShop);
         }
         catch (Exception e)
@@ -146,7 +153,7 @@ internal static class ShopHooks
     {
         try
         {
-            if (GuestSession.InHostWorld) return false;
+            if (GuestSession.InHostWorld && !FreeRoam.IAmAuthority) return false;
             return !ShopHost.GuestHoldsQuiet(__instance);
         }
         catch (Exception e)

@@ -29,10 +29,20 @@ internal static class ShopGuest
     {
         get
         {
-            if (!Session.IsInLobby || Session.IsHost || Session.HostId == 0 || !GuestSession.InHostWorld) return false;
+            if (!Session.IsInLobby || Session.IsHost || !GuestSession.InHostWorld) return false;
             string area = GameRefs.AreaId;
-            return area != null && Session.AreaOf(Session.HostId) == area;
+            ulong runs = FreeRoam.Authority;
+            return area != null && runs != 0UL && runs != Session.Me && Session.AreaOf(runs) == area;
         }
+    }
+
+    // The player who runs this area and was asked to open the shop: the host, or the guest who holds the area. Answers
+    // and the rest of a trade stay between the two of us even when someone else takes the area over meanwhile.
+    internal static ulong Keeper { get; private set; }
+
+    internal static bool Tell(string text)
+    {
+        return Session.IsInLobby && !Session.IsHost && Keeper != 0UL && Keeper != Session.Me && Session.Peers.Contains(Keeper) && Session.Send(Keeper, ShopWire.Channel, text, true);
     }
 
     public static void Init()
@@ -66,7 +76,7 @@ internal static class ShopGuest
         try
         {
             bool shared = Shared;
-            if (wasShared && !shared) Reset();
+            if ((wasShared && !shared) || (shared && (openKey != null || pending != null) && FreeRoam.Authority != Keeper)) Reset();
             wasShared = shared;
             float now = Time.unscaledTime;
             if (pending != null && now - pending.SentAt > RequestTimeout) Retry(now);
@@ -83,7 +93,7 @@ internal static class ShopGuest
     {
         try
         {
-            if (from != Session.HostId || Session.IsHost || !Session.IsInLobby) return;
+            if (Session.IsHost || !Session.IsInLobby || (from != Keeper && from != FreeRoam.Authority)) return;
             if (m.Kind == "SHOPOK") OnOk(m);
             else if (m.Kind == "DENY") OnDeny(m);
             else if (m.Kind == "SHOPSTATE") OnState(m);
@@ -109,9 +119,10 @@ internal static class ShopGuest
                 GuestGate.Notice(GuestGate.KindShop, "The host has not answered yet");
                 return false;
             }
+            Keeper = FreeRoam.Authority;
             int reqId = NextReqId();
             string text = ShopWire.ReqOpen(reqId, GameRefs.AreaId, key);
-            if (!Session.Send(Session.HostId, ShopWire.Channel, text, true))
+            if (!Tell(text))
             {
                 GuestGate.Notice(GuestGate.KindShop, "The host could not be reached, the shop did not open");
                 return false;
@@ -183,7 +194,7 @@ internal static class ShopGuest
     private static void Retry(float now)
     {
         Pending lost = pending;
-        if (lost.Attempts < MaxAttempts && Shared && Session.Send(Session.HostId, ShopWire.Channel, lost.Text, true))
+        if (lost.Attempts < MaxAttempts && Shared && Tell(lost.Text))
         {
             lost.Attempts++;
             lost.SentAt = now;
@@ -206,7 +217,7 @@ internal static class ShopGuest
         }
         nextTouch = now + TouchInterval;
         GuestGate.Grant(openKey);
-        if (Shared) Session.Send(Session.HostId, ShopWire.Channel, ShopWire.Touch(GameRefs.AreaId, openKey), true);
+        if (Shared) Tell(ShopWire.Touch(GameRefs.AreaId, openKey));
     }
 
     private static void Abandon(string key)
@@ -214,11 +225,8 @@ internal static class ShopGuest
         try
         {
             if (key == null) return;
-            if (Session.IsInLobby && !Session.IsHost && Session.HostId != 0)
-            {
-                string scene = GameRefs.AreaId;
-                Session.Send(Session.HostId, ShopWire.Channel, ShopWire.Close(string.IsNullOrEmpty(scene) ? "-" : scene, key), true);
-            }
+            string scene = GameRefs.AreaId;
+            Tell(ShopWire.Close(string.IsNullOrEmpty(scene) ? "-" : scene, key));
             GuestGate.Forget(key);
         }
         catch (Exception e)

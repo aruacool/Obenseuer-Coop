@@ -10,6 +10,9 @@ internal static class JoinRuleTests
     {
         for (int rest = 1; rest <= 12; rest++) Assert(HostReadyRule.RestAllowsSave(rest) == (rest != 9), "a sleeping, passed out or waiting host can still ship its world, an arrested one cannot: " + rest);
         Assert(!HostReadyRule.RestAllowsSave(0), "awake needs no exception");
+        Assert(HostReadyRule.CardsAllowSave(1, 1, false), "a host at cards can still ship its world");
+        Assert(!HostReadyRule.CardsAllowSave(0, 0, false) && !HostReadyRule.CardsAllowSave(2, 1, false), "anything else that blocks saving still does");
+        Assert(!HostReadyRule.CardsAllowSave(1, 1, true), "a difficulty without saves stays without saves");
         Ready();
         Hst();
         Refusals();

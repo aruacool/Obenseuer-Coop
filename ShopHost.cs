@@ -29,7 +29,7 @@ internal static class ShopHost
 
     private static bool Active
     {
-        get { return Session.IsInLobby && Session.IsHost; }
+        get { return FreeRoam.IAmAuthority; }
     }
 
     public static void Init()
@@ -70,6 +70,12 @@ internal static class ShopHost
             float now = Time.unscaledTime;
             ShopHostTrade.Tick(now);
             if (locks.Count == 0) return;
+            if (!Active)
+            {
+                CoopLog.Log.Info("coop: " + locks.Count + " open shop(s) released, someone else runs this area now");
+                locks.Clear();
+                return;
+            }
             stale.Clear();
             foreach (KeyValuePair<string, Held> pair in locks)
             {

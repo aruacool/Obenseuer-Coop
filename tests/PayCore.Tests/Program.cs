@@ -29,6 +29,7 @@ internal static class Program
         Run("LeaveConfirmTests", LeaveConfirmTests.Run);
         Run("RestRuleTests", RestRuleTests.Run);
         Run("EmoteTests", EmoteTests.Run);
+        Run("NpcGlideTests", NpcGlideTests.Run);
         Run("ContainerBudgetTests", ContainerBudgetTests.Run);
         Run("JoinRuleTests", JoinRuleTests.Run);
         Run("Parse_Oc", Parse_Oc);

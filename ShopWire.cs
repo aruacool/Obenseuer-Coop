@@ -37,6 +37,12 @@ internal static class ShopWire
     private static readonly char[] Bad = { '|', '\r', '\n' };
     private static readonly char[] BadKey = { '|', ',', ';', '\r', '\n' };
 
+    // What the player who runs a shop sends back to a customer; everything else is a customer's request.
+    public static bool IsAnswer(string kind)
+    {
+        return kind == "SHOPOK" || kind == "DENY" || kind == "SHOPSTATE" || kind == "ACK";
+    }
+
     public static string ReqOpen(int reqId, string scene, string shopId)
     {
         return string.Format(Inv, "SHOPREQ|{0}|{1}|{2}", reqId, scene, shopId);
