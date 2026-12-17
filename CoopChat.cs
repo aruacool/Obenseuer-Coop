@@ -49,6 +49,7 @@ internal static partial class CoopChat
     private static bool navWasOn;
     private static bool menuWasVisible;
     private static int openFrame = -1;
+    private static int closeFrame = -10;
     private static string initial = "";
     private static string input = "";
     private static Rect inputRect;
@@ -62,12 +63,12 @@ internal static partial class CoopChat
     {
         try
         {
-            openKey = config.Bind("Chat", "OpenKey", KeyCode.T, "Opens the co-op chat input. The game uses T for Tasks, so the chat closes that menu again when its own key press opened it.");
+            openKey = config.Bind("Chat", "OpenKey", KeyCode.T, "A second key that opens the co-op chat; Enter always does. The game uses T for Tasks, so the chat closes that menu again when its own key press opened it. None gives the key back to the game.");
             slashKey = config.Bind("Chat", "OpenKeyAlt", KeyCode.Slash, "A second key that opens the chat with a slash already typed, for a command.");
             Lobby.MemberJoined += OnMemberJoined;
             Lobby.MemberLeft += OnMemberLeft;
             Events.SceneLoaded += scene => Close("the scene changed");
-            CoopLog.Log.Info("coop: text chat ready, the open key is " + openKey.Value);
+            CoopLog.Log.Info("coop: text chat ready, Enter or " + openKey.Value + " opens it");
         }
         catch (Exception e)
         {
@@ -105,7 +106,7 @@ internal static partial class CoopChat
                 return;
             }
             if (BodyPicker.IsOpen) return;
-            bool plainKey = Key(openKey);
+            bool plainKey = Key(openKey) || EnterOpens();
             bool slash = !plainKey && slashKey != null && slashKey.Value != KeyCode.None && Input.GetKeyDown(slashKey.Value);
             if (!plainKey && !slash)
             {
@@ -136,6 +137,7 @@ internal static partial class CoopChat
     private static void Close(string why)
     {
         bool wasOpen = open;
+        if (wasOpen) closeFrame = Time.frameCount;
         open = false;
         openFrame = -1;
         input = "";
@@ -413,7 +415,7 @@ internal static partial class CoopChat
         string rest = sep < 0 ? "" : body.Substring(sep + 1).Trim();
         if (name == "/help")
         {
-            Note("Chat: Enter sends, Escape closes. Commands: /me text, /pay name amount (add rm to send RM), /mute name (hides their lines on your screen only), /unmute name, /clear, /twerk (again to stop).");
+            Note("Chat: Enter opens it, Enter again sends and closes, Escape closes. Commands: /me text, /pay name amount (add rm to send RM), /mute name (hides their lines on your screen only), /unmute name, /clear, /twerk (again to stop).");
             return;
         }
         if (name == "/clear")

@@ -25,6 +25,12 @@ internal static class EmoteView
     private static bool offBefore;
     private static bool saved;
     private static float back;
+    // The dancer as the others see them: the game's own body is a plain man, whoever the player chose to be.
+    private const ulong Self = ulong.MaxValue;
+    private static float facing;
+    private static bool stoppedUse, hidCrosshair, dressed;
+    private static readonly FieldInfo CrosshairPicture = AccessTools.Field(typeof(Crosshair), "crosshair");
+    private static readonly List<Renderer> found = new List<Renderer>();
 
     internal static bool Begin()
     {
@@ -35,8 +41,11 @@ internal static class EmoteView
         placeBefore = c.transform.localPosition;
         offBefore = (bool)Placement.GetValue(c);
         back = 0f;
+        facing = c.transform.eulerAngles.y;
         Set(Back, true);
-        HideHands();
+        StopUse();
+        ShowDouble();
+        HideBody();
         return true;
     }
 
@@ -48,6 +57,8 @@ internal static class EmoteView
             cam.transform.localPosition = placeBefore;
         }
         for (int i = 0; i < hidden.Count; i++) if (hidden[i] != null) hidden[i].enabled = true;
+        if (stoppedUse && InteractObjects.instance != null && !InteractableChair.PlayerIsSitting) InteractObjects.instance.EndableInteracting();
+        if (hidCrosshair && Crosshair.instance != null) Crosshair.instance.ShowCrosshair();
         Forget();
     }
 
@@ -56,6 +67,51 @@ internal static class EmoteView
     {
         cam = null;
         hidden.Clear();
+        stoppedUse = hidCrosshair = dressed = false;
+        Puppet.Remove(Self);
+    }
+
+    // The dancing figure, null until it is there.
+    internal static Animator Double
+    {
+        get { return cam == null ? null : Puppet.AnimOf(Self); }
+    }
+
+    internal static bool Active
+    {
+        get { return cam != null; }
+    }
+
+    internal static void ShowDouble()
+    {
+        Transform player = GameRefs.LocalPlayer;
+        if (cam == null || player == null) return;
+        Puppet.Target(Self, "", player.position, facing);
+        string look = dressed ? null : AppearanceSync.Local();
+        if (look != null)
+        {
+            Puppet.SetLook(Self, look);
+            dressed = true;
+        }
+        Puppet.SetVisible(Self, true);
+    }
+
+    // Away from the body the crosshair points at nothing the player means: no prompts, nothing to use, no crosshair.
+    private static void StopUse()
+    {
+        InteractObjects use = InteractObjects.instance;
+        if (use != null)
+        {
+            use.HideThings();
+            if (InteractableList.instance != null) InteractableList.instance.SetListVisibility(false);
+            use.DisableInteracting();
+            stoppedUse = true;
+        }
+        Crosshair mark = Crosshair.instance;
+        GameObject shown = mark == null || CrosshairPicture == null ? null : CrosshairPicture.GetValue(mark) as GameObject;
+        if (shown == null || !shown.activeSelf) return;
+        mark.HideCrosshair();
+        hidCrosshair = true;
     }
 
     internal static void Place()
@@ -63,7 +119,7 @@ internal static class EmoteView
         if (cam == null) return;
         try
         {
-            HideHands();
+            HideBody();
             Transform pivot = cam.transform.parent;
             Vector3 away = cam.transform.localRotation * new Vector3(0f, -Down, -Back);
             Vector3 dir = pivot.TransformDirection(away).normalized;
@@ -88,12 +144,23 @@ internal static class EmoteView
         }
     }
 
-    // The first-person hands hang on the camera and would be held up in front of it. Some appear later: an item taken
-    // in hand during the dance.
-    private static void HideHands()
+    // The first-person hands hang on the camera and would be held up in front of it, the game's own body stands where the
+    // dancer is, and its copy of a held item floats at its head. Every frame: the game shows some of them again.
+    private static void HideBody()
     {
-        if (FirstPersonHands.instance == null) return;
-        foreach (Renderer r in FirstPersonHands.instance.GetComponentsInChildren<Renderer>(false))
+        if (FirstPersonHands.instance != null) Hide(FirstPersonHands.instance.gameObject);
+        Hide(GameRefs.LocalRig);
+        PlayerHandItems items = PlayerHandItems.instance;
+        if (items == null) return;
+        if (items.righthandItem != null) Hide(items.righthandItem.objectThirdPerson);
+        if (items.lefthandItem != null) Hide(items.lefthandItem.objectThirdPerson);
+    }
+
+    private static void Hide(GameObject what)
+    {
+        if (what == null) return;
+        what.GetComponentsInChildren(false, found);
+        foreach (Renderer r in found)
         {
             if (!r.enabled) continue;
             r.enabled = false;

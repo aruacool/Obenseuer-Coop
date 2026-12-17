@@ -310,6 +310,25 @@ class GameChecks
         foreach (MethodInfo m in walk.GetMethods(All)) if (m.Name == "Animate" && m.GetParameters().Length == 1) velocity = m.GetParameters()[0].ParameterType;
         Check(velocity != null && velocity.Name == "Vector3", "NPC walking takes a velocity");
         Check(walk.GetField("updateDisabled", All) != null, "NPC walking can be driven from outside");
+        // A world saved during a talk or on a seat must not hold that player's locked view.
+        Type view = game.GetType("ThirdPersonCameraController");
+        Type locks = mod.GetType("SaveLocks");
+        object eye = FormatterServices.GetUninitializedObject(view);
+        string[] lockNames = (string[])locks.GetField("Names", All).GetValue(null);
+        foreach (string name in lockNames)
+        {
+            Has("ThirdPersonCameraController", name, typeof(bool));
+            view.GetField(name, All).SetValue(eye, true);
+        }
+        bool freed = (bool)locks.GetMethod("Free", All).Invoke(null, new[] { eye });
+        foreach (string name in lockNames) freed &= !(bool)view.GetField(name, All).GetValue(eye);
+        Check(freed && !(bool)locks.GetMethod("Free", All).Invoke(null, new[] { eye }), "every lock on the view is dropped, and only then reported");
+        foreach (FieldInfo f in view.GetFields(All)) if (f.FieldType == typeof(bool) && (f.Name.EndsWith("Disabled") || f.Name.EndsWith("Lock"))) Check(Array.IndexOf(lockNames, f.Name) >= 0 || f.Name == "moveDisabled", "the view has no lock the mod does not know: " + f.Name);
+        Type slots = Assembly.Load("ObenseuerCore").GetType("ObenseuerCore.SaveSlots");
+        Check(slots.GetField("inFlightUntil", All) != null && slots.GetField("inFlightUntil", All).FieldType == typeof(float), "the framework's note of a running save is still there");
+        Check(game.GetType("SaveController").GetMethod("Autosave", All) != null && game.GetType("EventCamera") != null, "the world can be saved without the Save button");
+        Has("Crosshair", "crosshair", null);
+        Has("InteractObjects", "disableInteracting", typeof(bool));
         // A line's script sets its variables inside the Lua interpreter: the real one runs here.
         Assembly talks = Assembly.Load("Assembly-CSharp-firstpass");
         Type lua = talks.GetType("PixelCrushers.DialogueSystem.Lua"), dialogueLua = talks.GetType("PixelCrushers.DialogueSystem.DialogueLua");

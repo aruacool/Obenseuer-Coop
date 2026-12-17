@@ -190,7 +190,8 @@ internal static class Emote
             return;
         }
         float seconds = Time.unscaledTime - startedAt;
-        Animator body = GameRefs.LocalAnimator;
+        EmoteView.ShowDouble();
+        Animator body = EmoteView.Active ? EmoteView.Double : GameRefs.LocalAnimator;
         if (own == null && body != null && body.isActiveAndEnabled) own = FigurePose.Play(body, FigurePose.Layer.Emote, Clip(), seconds);
         if (Plugin.MirrorOn) Handle(MirrorId, EmoteWire.Twerk, seconds);
         if (Time.unscaledTime < nextSend) return;

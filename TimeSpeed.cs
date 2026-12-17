@@ -177,7 +177,7 @@ internal static class TimeSpeed
             WaitingController controller = WaitingController.instance;
             bool resting = Session.IsInLobby && Session.IsHost && controller != null && (controller.IsSleeping || controller.IsWaiting);
             // Nor the slow clock of a card game.
-            bool cards = Session.IsInLobby && Session.IsHost && WorldShip.OnlyCards();
+            bool cards = Session.IsInLobby && Session.IsHost && WorldShip.AtCards;
             if (!overridden && !resting && !cards) return;
             TimeOfDayAzure time = TimeOfDayAzure.instance;
             if (time == null) return;

@@ -55,6 +55,11 @@ internal static class CoopAlert
         CoopLog.Log.Info("coop alert cleared for a new session");
     }
 
+    internal static bool Showing
+    {
+        get { return showing != Kind.None || Time.frameCount <= dismissedAt + 1; }
+    }
+
     public static void Draw()
     {
         try
@@ -105,8 +110,11 @@ internal static class CoopAlert
         return new string('.', dots);
     }
 
+    private static int dismissedAt = -10;
+
     private static void Dismiss()
     {
+        dismissedAt = Time.frameCount;
         showing = Kind.None;
         CoopLog.Log.Info("coop alert dismissed");
     }

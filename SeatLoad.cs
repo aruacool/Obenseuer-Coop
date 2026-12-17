@@ -60,11 +60,8 @@ internal static class SeatLoad
     {
         try
         {
-            if (!__instance.followPlayerDisabled && !__instance.clampChairEnabled) return;
             if (!GuestSession.InHostWorld && !Session.IsInLobby) return;
-            __instance.followPlayerDisabled = false;
-            __instance.clampChairEnabled = false;
-            CoopLog.Log.Info("coop: the loaded save had a player on a seat, its camera lock was dropped");
+            if (SaveLocks.Free(__instance)) CoopLog.Log.Info("coop: the loaded save held a player's view in place (a seat, a talk or an open menu), that lock was dropped");
         }
         catch (Exception e)
         {

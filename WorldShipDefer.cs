@@ -19,92 +19,72 @@ internal static partial class WorldShip
         hostLoadAt = Time.unscaledTime;
     }
 
-    // The framework refuses every save while this player sleeps or waits, as the single-player game never saves then. In
-    // co-op that kept the others from changing area until the host was up again, and the game's own save has no such
-    // limit: nothing about the rest is in a save. Only an arrest still counts. The type is put back before anything
-    // else runs.
-    private static bool PastRest(Func<bool> ask)
+    // Whether the world can be saved and sent right now, and if not why: null when it can. These are the co-op mod's own
+    // rules. The framework asks whether the PLAYER may save, which the game forbids while they talk, sleep, wait, play
+    // cards or have anything open, and the others could not change area or join for as long as that took. None of it is
+    // about the world: a save only needs the game to be up, in an area, and not already loading or saving. What such a
+    // moment does to the host's own body is kept out of the save (SaveLocks). Three short things still wait, as a save would
+    // keep them half done: a dead host, an arrest and a camera scene. A difficulty that forbids saves is respected.
+    public static string SaveRefusal()
     {
-        WaitingController w = WaitingController.instance;
-        if (w == null || !HostReadyRule.RestAllowsSave((int)w.waitingType)) return ask();
-        WaitingController.Type was = w.waitingType;
-        w.waitingType = WaitingController.Type.None;
-        try { return ask(); }
-        finally { w.waitingType = was; }
+        SaveController saver = SaveController.instance;
+        if (saver == null || !saver.gameObject.activeInHierarchy || PlayerIdentity.identity == null || GameController.instance == null || SavingUI.instance == null || DestructibleList.instance == null) return "the host's game is still starting";
+        LoadingScreen screen = LoadingScreen.instance;
+        if (SaveController.Loading || (screen != null && (screen.Fading || !screen.LevelLoadDone))) return "the host is loading a save";
+        if (Changelevel.changeLevelDelayActive) return "the host is changing area";
+        if (SaveData.Busy || Time.realtimeSinceStartup < InFlight()) return "the host's game is still busy saving";
+        string folder = SaveSlots.CurrentFolder();
+        if (string.IsNullOrEmpty(folder) || !System.IO.Directory.Exists(folder)) return "the host's world has no save yet";
+        if (Session.LocalSavesDisabled()) return "the host's difficulty has saving turned off";
+        if (Death.instance != null && Death.instance.dead) return "the host is dead";
+        if ((Crime.instance != null && Crime.instance.ArrestInProgress) || (WaitingController.instance != null && WaitingController.instance.waitingType == WaitingController.Type.Arrest)) return "the host is being arrested";
+        return Holds<EventCamera>() ? "a scene is playing on the host's screen" : null;
     }
 
-    // A card game greys out the Save button, and the framework asks that button. In co-op nobody could join or change
-    // area for as long as the host played. The game is not part of a save (the stake is paid before it starts), so it
-    // does not stop one here; anything else that greys the button out still does.
-    internal static bool OnlyCards()
+    // The framework's own note that a save has begun: kept, so that its saves and this one never overlap.
+    private static readonly System.Reflection.FieldInfo InFlightUntil = HarmonyLib.AccessTools.Field(typeof(SaveSlots), "inFlightUntil");
+
+    private static float InFlight()
+    {
+        return InFlightUntil == null ? 0f : (float)InFlightUntil.GetValue(null);
+    }
+
+    // Whether something of this kind has greyed out the Save button in the pause menu.
+    private static bool Holds<T>() where T : Component
     {
         PauseMenu pause = PauseMenu.instance;
         System.Collections.Generic.List<GameObject> blockers = pause == null || SaveBlockers == null ? null : SaveBlockers.GetValue(pause) as System.Collections.Generic.List<GameObject>;
         if (blockers == null) return false;
-        int cards = 0;
         for (int i = 0; i < blockers.Count; i++)
         {
-            GameObject by = blockers[i];
-            if (by != null && by.GetComponent<CardGameTable>() != null) cards++;
+            if (blockers[i] != null && blockers[i].GetComponent<T>() != null) return true;
         }
-        return HostReadyRule.CardsAllowSave(blockers.Count, cards, Session.LocalSavesDisabled());
+        return false;
     }
 
-    private static bool PastCards(Func<bool> ask)
+    internal static bool AtCards
     {
-        UnityEngine.UI.Button button = SaveButton();
-        if (button == null || button.interactable || !OnlyCards()) return ask();
-        button.interactable = true;
-        try { return ask(); }
-        finally { button.interactable = false; }
-    }
-
-    private static UnityEngine.UI.Button SaveButton()
-    {
-        PauseMenu pause = PauseMenu.instance;
-        return pause == null || pause.saveMenuButton == null ? null : pause.saveMenuButton.GetComponent<UnityEngine.UI.Button>();
-    }
-
-    private static bool CanSave()
-    {
-        return PastRest(() => PastCards(() => SaveSlots.CanSaveNow));
+        get { return Holds<CardGameTable>(); }
     }
 
     private static bool SaveNow()
     {
-        WaitingController w = WaitingController.instance;
-        bool resting = w != null && w.waitingType != WaitingController.Type.None;
-        bool ok = PastRest(() => PastCards(SaveSlots.SaveNow));
-        if (ok && OnlyCards()) CoopLog.Log.Info("coop: the host is playing cards, the world is saved for the guest anyway");
-        if (ok && resting) CoopLog.Log.Info("coop: the host is " + w.waitingType + ", the world is saved for the guest anyway");
-        return ok;
-    }
-
-    // Why the host's game will not save right now, in words a player can act on (the same checks the framework's
-    // SaveSlots.SaveNow makes). Null when nothing specific was found.
-    public static string SaveRefusal()
-    {
+        if (SaveRefusal() != null) return false;
         try
         {
-            if (DialogueController.instance != null && DialogueController.instance.DialogueActive) return "the host is in a conversation";
-            if (WaitingController.instance != null && WaitingController.instance.waitingType == WaitingController.Type.Arrest) return "the host is being arrested";
-            if (Death.instance != null && Death.instance.dead) return "the host is dead";
-            if (Crime.instance != null && Crime.instance.ArrestInProgress) return "the host is being arrested";
-            if (SleepEventController.instance != null && SleepEventController.instance.eventInProgress) return "the host is in a sleep event";
-            if (Changelevel.changeLevelDelayActive || SaveController.Loading) return "the host is changing area";
-            PauseMenu pause = PauseMenu.instance;
-            if (pause != null && Time.timeScale == 0f && !pause.PauseIsActive()) return "the host's game is frozen outside the pause menu";
-            UnityEngine.UI.Button button = SaveButton();
-            if (button != null && !button.interactable && !OnlyCards())
-            {
-                return "the host's game does not allow saving right now (its Save button is greyed out)";
-            }
+            SaveController.Autosave(SaveController.instance);
+            if (InFlightUntil != null) InFlightUntil.SetValue(null, Time.realtimeSinceStartup + 10f);
         }
         catch (Exception e)
         {
-            CoopLog.Once("WorldShip.SaveRefusal", e);
+            CoopLog.Once("WorldShip.SaveNow", e);
+            return false;
         }
-        return null;
+        WaitingController w = WaitingController.instance;
+        string doing = DialogueController.instance != null && DialogueController.instance.DialogueActive ? "in a conversation"
+            : w != null && w.waitingType != WaitingController.Type.None ? w.waitingType.ToString() : AtCards ? "playing cards" : null;
+        if (doing != null) CoopLog.Log.Info("coop: the host is " + doing + ", the world is saved for the guest anyway");
+        return true;
     }
 
     private const float ReadyEvery = 0.25f;
@@ -112,8 +92,8 @@ internal static partial class WorldShip
     private static string readyReason = "";
     private static bool readyKnown;
 
-    // Why this game cannot save and ship its world at this moment, "" when it can. The framework's own check reads
-    // the file system, so it is made at most four times a second. Logs each change once.
+    // Why this game cannot save and ship its world at this moment, "" when it can. The check looks for the save folder,
+    // so it is made at most four times a second. Logs each change once.
     public static string NotReadyReason(bool inWorld)
     {
         float now = Time.unscaledTime;
@@ -122,7 +102,7 @@ internal static partial class WorldShip
         string reason;
         try
         {
-            reason = HostReadyRule.Reason(inWorld, SaveController.Loading, Changelevel.changeLevelDelayActive, inWorld ? SaveRefusal() : null, !inWorld || CanSave());
+            reason = HostReadyRule.Reason(inWorld, inWorld ? SaveRefusal() : null);
         }
         catch (Exception e)
         {
@@ -149,7 +129,6 @@ internal static partial class WorldShip
         if (SaveData.Busy) return "the game is still busy saving or loading";
         if (string.IsNullOrEmpty(GameRefs.AreaId)) return "the host is not in a world yet";
         if (Time.unscaledTime - hostLoadAt < SceneSettle) return "the host changed scene " + (int)(Time.unscaledTime - hostLoadAt) + " s ago";
-        if (!CanSave()) return "the game is not ready to save yet, a load, an arrest, a death or a dialogue is still running";
-        return null;
+        return SaveRefusal();
     }
 }

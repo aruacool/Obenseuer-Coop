@@ -50,7 +50,8 @@ When the host leaves or closes the game, everyone else goes back to the main men
 |---|---|
 | F8 | Host a lobby |
 | F7 | Leave the lobby |
-| T | Open chat (`/help` lists the commands) |
+| Enter | Open chat, then send and close it (`/help` lists the commands) |
+| T | Open chat |
 | / | Open chat with a command started |
 | Y / N | Accept or decline a conversation invite. Same-area players can watch even when the game exposes no quest relay. |
 | F9 | Co-op players while paused. Choose Change look here or directly from the pause menu. |
@@ -69,7 +70,7 @@ These are in `BepInEx\config\obenseuer.coop.cfg`.
 | `[Co-op] TimerSpeed` | 1 | Speeds up timed processes: upgrades, station crafting, furniture blueprints and plant growth. The host's value applies to everyone. 1 is normal speed. |
 | `[Coop] SendLook` | true | Sends your character's look to the other players. |
 | `[Map] ShowOtherPlayers` | true | Shows the other players on the map. The host is shown in gold. |
-| `[Chat] OpenKey` | T | Opens chat. |
+| `[Chat] OpenKey` | T | Also opens chat, next to Enter. |
 | `[Chat] OpenKeyAlt` | / | Opens chat with a slash already typed. |
 | `[General] ClockSnapMinutes` | 5 | Guests only: if the clock drifts from the host's by more than this many game minutes, it jumps straight to the host's time. |
 | `[General] ClockSmoothSeconds` | 2 | Guests only: how quickly a smaller clock drift is smoothed out. |

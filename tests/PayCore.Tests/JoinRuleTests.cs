@@ -8,11 +8,6 @@ internal static class JoinRuleTests
 {
     public static void Run()
     {
-        for (int rest = 1; rest <= 12; rest++) Assert(HostReadyRule.RestAllowsSave(rest) == (rest != 9), "a sleeping, passed out or waiting host can still ship its world, an arrested one cannot: " + rest);
-        Assert(!HostReadyRule.RestAllowsSave(0), "awake needs no exception");
-        Assert(HostReadyRule.CardsAllowSave(1, 1, false), "a host at cards can still ship its world");
-        Assert(!HostReadyRule.CardsAllowSave(0, 0, false) && !HostReadyRule.CardsAllowSave(2, 1, false), "anything else that blocks saving still does");
-        Assert(!HostReadyRule.CardsAllowSave(1, 1, true), "a difficulty without saves stays without saves");
         Ready();
         Hst();
         Refusals();
@@ -26,13 +21,9 @@ internal static class JoinRuleTests
 
     private static void Ready()
     {
-        Assert(HostReadyRule.Reason(true, false, false, null, true) == "", "a settled host is ready");
-        Assert(HostReadyRule.Reason(false, false, false, null, true).Length > 0, "a host in no world is not ready");
-        Assert(HostReadyRule.Reason(true, true, false, null, true).Contains("loading"), "a host loading is not ready");
-        Assert(HostReadyRule.Reason(true, false, true, null, true).Contains("changing area"), "a host changing area is not ready");
-        Assert(HostReadyRule.Reason(true, false, false, "the host is in a conversation", true) == "the host is in a conversation", "the game's own reason is passed on");
-        Assert(HostReadyRule.Reason(true, false, false, null, false).Contains("busy loading or saving"), "a host that cannot save is not ready");
-        Assert(HostReadyRule.Reason(true, true, true, "x", false).Contains("loading"), "loading is named first");
+        Assert(HostReadyRule.Reason(true, null) == "", "a settled host is ready");
+        Assert(HostReadyRule.Reason(false, null).Length > 0 && HostReadyRule.Reason(false, "x") != "x", "a host in no world is not ready, and that is named first");
+        Assert(HostReadyRule.Reason(true, "the host is changing area") == "the host is changing area", "the reason is passed on");
     }
 
     private static void Hst()

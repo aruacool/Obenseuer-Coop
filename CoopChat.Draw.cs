@@ -14,6 +14,12 @@ internal static partial class CoopChat
         return entry != null && entry.Value != KeyCode.None && Input.GetKeyDown(entry.Value);
     }
 
+    // Not the Enter that has just sent a line and closed the chat, nor the one that answers a notice on the screen.
+    private static bool EnterOpens()
+    {
+        return (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) && Time.frameCount > closeFrame + 1 && !CoopAlert.Showing;
+    }
+
     private static bool MenuVisible()
     {
         return GameUIController.instance != null && GameUIController.instance.IsMenuVisible;
@@ -187,6 +193,8 @@ internal static partial class CoopChat
             Close("escape");
             return;
         }
-        if (send) Submit();
+        if (!send) return;
+        Submit();
+        Close("enter");
     }
 }

@@ -174,6 +174,7 @@ internal static class WorldHooks
     {
         __state = WorldSync.BeginSave();
         TimeSpeed.SaveBegin();
+        SaveLocks.SaveBegin();
         EmoteView.SaveBegin();
         InteractableSync.SaveBegin();
     }
@@ -182,6 +183,7 @@ internal static class WorldHooks
     {
         if (__state) WorldSync.EndSave();
         TimeSpeed.SaveEnd();
+        SaveLocks.SaveEnd();
         EmoteView.SaveEnd();
         InteractableSync.SaveEnd();
         return __exception;
