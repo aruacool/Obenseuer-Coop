@@ -331,6 +331,7 @@ class GameChecks
         Has("InteractObjects", "disableInteracting", typeof(bool));
         Check(game.GetType("Sleep").GetMethod("Use", All, null, Type.EmptyTypes, null) != null && game.GetType("WaitingController").GetProperty("IsSleeping", All) != null, "a bed in use and a sleeping player can be told");
         Has("InteractableChair", "cameraPosition", null);
+        Bells(game, mod);
         // A player's pose carries where they look, down is positive.
         MethodInfo pose = mod.GetType("PoseSync").GetMethod("Parse", All);
         foreach (string line in new[] { "1.50|0|1|0.00|-35", "1.50|0|1|0.00|90", "1.50|0|1|0.00|91", "1.50|0|1|0.00|NaN", "1.50|0|1|0.00|-35|270", "1.50|0|1|0.00|1|361", "1.50|0|1|0.00|1|-2", "1.50|0|1|0.00|1|2|3" })
@@ -385,6 +386,70 @@ class GameChecks
         foreach (string clip in new[] { "twerk", "sit", "guitar_hold", "guitar_play", "swing", "sleep", "sleep_arm" }) Check(mod.GetManifestResourceInfo(clip + ".emote") != null, "the animation " + clip + " is in the mod file");
         Check(game.GetType("WaitingController").GetMethod("Sleep", All, null, new[] { typeof(int) }, null).ReturnType == typeof(bool), "WaitingController.Sleep(seconds) is still there");
     }
+    static int made;
+
+    static object Make(Assembly game, string type)
+    {
+        object o = FormatterServices.GetUninitializedObject(game.GetType(type));
+        FieldInfo id = Assembly.Load("UnityEngine.CoreModule").GetType("UnityEngine.Object").GetField("m_InstanceID", All);
+        if (id != null && id.FieldType == typeof(int)) id.SetValue(o, ++made);
+        return o;
+    }
+
+    // One output that calls a method on something after a while, the way the game's scenes store it.
+    static Array Output(Assembly game, object target, string method, float delay)
+    {
+        Type output = game.GetType("Outputs.output");
+        object evt = Activator.CreateInstance(game.GetType("Outputs.outputEvent"));
+        object group = Assembly.Load("UnityEngine.CoreModule").GetType("UnityEngine.Events.UnityEventBase").GetField("m_PersistentCalls", All).GetValue(evt);
+        FieldInfo list = group.GetType().GetField("m_Calls", All);
+        Type callType = list.FieldType.GetGenericArguments()[0];
+        object call = Activator.CreateInstance(callType, true);
+        callType.GetField("m_Target", All).SetValue(call, target);
+        callType.GetField("m_MethodName", All).SetValue(call, method);
+        ((System.Collections.IList)list.GetValue(group)).Add(call);
+        object o = FormatterServices.GetUninitializedObject(output);
+        output.GetField("OnTrigger", All).SetValue(o, evt);
+        output.GetField("delay", All).SetValue(o, delay);
+        Array a = Array.CreateInstance(output, 1);
+        a.SetValue(o, 0);
+        return a;
+    }
+
+    // Whoever rings a bell gets the talk it starts; the floodgates are known to everyone.
+    static void Bells(Assembly game, Assembly mod)
+    {
+        MethodInfo follow = mod.GetType("TalkErrand").GetMethod("Follow", All);
+        Type relayType = game.GetType("Relay"), buttonType = game.GetType("Button");
+        object bell = Make(game, "Button"), relay = Make(game, "Relay"), second = Make(game, "Relay"), talk = Make(game, "InteractableTalk");
+        buttonType.GetField("OnPressed", All).SetValue(bell, Output(game, relay, "triggerOutputs", 0f));
+        relayType.GetField("outputs", All).SetValue(relay, Output(game, talk, "Interact", 0f));
+        System.Collections.IList found = (System.Collections.IList)follow.Invoke(null, new[] { bell });
+        Check(found.Count == 1 && ReferenceEquals(found[0].GetType().GetField("Talk", All).GetValue(found[0]), talk), "Passmore's doorbell leads to his talk");
+        buttonType.GetField("pressDelay", All).SetValue(bell, 0.5f);
+        relayType.GetField("outputs", All).SetValue(relay, Output(game, second, "triggerOutputs", 2f));
+        relayType.GetField("outputs", All).SetValue(second, Output(game, talk, "StartDialogue", 1f));
+        found = (System.Collections.IList)follow.Invoke(null, new[] { bell });
+        Check(found.Count == 1 && (float)found[0].GetType().GetField("Delay", All).GetValue(found[0]) == 3.5f, "a call bell that takes its time is followed to the end");
+        relayType.GetField("outputs", All).SetValue(second, Output(game, relay, "triggerOutputs", 0f));
+        Check(((System.Collections.IList)follow.Invoke(null, new[] { bell })).Count == 0, "a button without a talk starts none, and a ring of relays ends");
+        object gate = Make(game, "FloodGateControl");
+        Type gateType = game.GetType("FloodGateControl");
+        MethodInfo state = mod.GetType("FloodGates").GetMethod("State", All);
+        string[] names = { "open", "closed", "alert", "powerOff" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            Has("FloodGateControl", names[i], typeof(bool));
+            gateType.GetField(names[i], All).SetValue(gate, true);
+            Check((int)state.Invoke(null, new[] { gate }) == 1 << i, "a floodgate tells that it is: " + names[i]);
+            gateType.GetField(names[i], All).SetValue(gate, false);
+        }
+        Has("FloodGateControl", "isBlinking", typeof(bool));
+        Has("FloodGateControl", "randomBreak", typeof(bool));
+        foreach (string step in new[] { "OpenFloodGate", "CloseFloodGate", "TurnOn", "TurnOff", "StartShowAlertLight", "StopCoroutines" }) Check(gateType.GetMethod(step, All, null, Type.EmptyTypes, null) != null, "FloodGateControl." + step + " is still there");
+        Check(game.GetType("InteractableTalk").GetMethod("StartDialogue", new[] { typeof(string) }).GetParameters()[0].ParameterType == typeof(string), "a talk can be started by name");
+    }
+
     static void Menus()
     {
         Check((string)Call("GroupTalkPrompt","Clean","Malone\nPetronis")=="Malone Petronis","invite names stay on one line");

@@ -194,6 +194,7 @@ internal static class GuestGateHooks
 
     public static bool DialoguePrefix(InteractableTalk __instance)
     {
+        if (TalkErrand.Take(__instance, "")) return false;
         if (Session.IsHost) TalkHost.NoteInteract(TalkWire.NpcKey(__instance));
         if (!GroupTalkClient.Gate(__instance)) return false;
         if (!GuestSession.InHostWorld) return Pass(GuestGate.KindDialogue, false);
@@ -208,8 +209,10 @@ internal static class GuestGateHooks
         }
     }
 
-    public static bool DialogueQuietPrefix(InteractableTalk __instance)
+    public static bool DialogueQuietPrefix(InteractableTalk __instance, ref string __0)
     {
+        if (TalkErrand.Take(__instance, __0)) return false;
+        TalkErrand.Line(__instance, ref __0);
         if (!GuestSession.InHostWorld) return Pass(GuestGate.KindDialogue, true);
         try
         {

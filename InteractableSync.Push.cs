@@ -215,6 +215,8 @@ internal static partial class InteractableSync
 
     public static void Reset()
     {
+        TalkErrand.Reset();
+        FloodGates.Reset();
         cache.Clear();
         toPush.Clear();
         pushAt.Clear();

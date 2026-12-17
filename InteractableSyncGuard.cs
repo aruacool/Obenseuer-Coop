@@ -87,7 +87,7 @@ internal static partial class InteractableSync
         seen.Add(relay);
         FieldInfo outputsField = AccessTools.Field(relay.GetType(), "outputs");
         if (outputsField == null) return "a relay without outputs (" + relay.GetType().Name + ")";
-        return OutputsBlockerOf(outputsField.GetValue(relay) as System.Collections.IEnumerable, seen, depth, ref budget);
+        return OutputsBlockerOf(outputsField.GetValue(relay) as System.Collections.IEnumerable, seen, depth, ref budget, true);
     }
 
     // The same judgement for a list of outputs held directly by an interactable (InteractableMoney.onPurchase).
@@ -95,10 +95,10 @@ internal static partial class InteractableSync
     {
         HashSet<object> seen = new HashSet<object>();
         int budget = 64;
-        return OutputsBlockerOf(outputs, seen, 0, ref budget);
+        return OutputsBlockerOf(outputs, seen, 0, ref budget, false);
     }
 
-    private static string OutputsBlockerOf(System.Collections.IEnumerable outputs, HashSet<object> seen, int depth, ref int budget)
+    private static string OutputsBlockerOf(System.Collections.IEnumerable outputs, HashSet<object> seen, int depth, ref int budget, bool talks)
     {
         if (outputs == null) return null;
         foreach (object output in outputs)
@@ -116,6 +116,8 @@ internal static partial class InteractableSync
                     UnityEngine.Object callee = evt.GetPersistentTarget(i);
                     string method = evt.GetPersistentMethodName(i);
                     if (callee == null || string.IsNullOrEmpty(method)) continue;
+                    // A talk goes to the player who pressed, not to the one who presses for them (TalkErrand).
+                    if (talks && TalkErrand.StartsTalk(callee, method)) continue;
                     string[] chain = ChainOf(callee.GetType());
                     if (RelayAllow.Follows(chain, method))
                     {

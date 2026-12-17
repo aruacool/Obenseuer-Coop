@@ -461,7 +461,7 @@ internal static class GroupTalkMirror
         return DialogueManager.dialogueUI as StandardDialogueUI;
     }
 
-    private static InteractableTalk FindNpc(string key)
+    internal static InteractableTalk FindNpc(string key)
     {
         List<InteractableTalk> all = InteractableTalk.interactableTalks;
         if (all == null || string.IsNullOrEmpty(key)) return null;

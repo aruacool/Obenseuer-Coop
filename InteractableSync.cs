@@ -240,6 +240,17 @@ internal static partial class InteractableSync
                 CoopNotice.Show("interact|no", f[2], 3f);
                 return;
             }
+            // Pressed. Nothing else may follow: most presses leave the button as it was.
+            if (f[0] == "IOK")
+            {
+                if (from == FreeRoam.Authority && f[1] == pendingKey) pendingKey = null;
+                return;
+            }
+            if (f[0] == "ITALK")
+            {
+                if (from == FreeRoam.Authority) TalkErrand.Arrived(f[1], f[2]);
+                return;
+            }
             string here = GameRefs.AreaId;
             if (here == null || f[0] != here) return;
             if (HandlePanel(from, here, f) || f.Length < 4) return;
@@ -258,6 +269,11 @@ internal static partial class InteractableSync
                 if (FreeRoam.IAmAuthority) CoopLog.Log.Info("coop: the scene host fired the interactable relay " + f[2] + " for this machine");
                 else CoopLog.Log.Debug("interact.relay", "the scene host fired the interactable relay " + f[2]);
                 if (!FreeRoam.IAmAuthority && f.Length >= 4 && Array.IndexOf(Replay, f[3]) >= 0) RunReplay(f[2]);
+                return;
+            }
+            if (f[1] == "FG")
+            {
+                if (from == FreeRoam.Authority && !FreeRoam.IAmAuthority) FloodGates.Handle(f[2]);
                 return;
             }
             if (f[1] == "IS" && f.Length == 5)
@@ -301,6 +317,7 @@ internal static partial class InteractableSync
             Reject(from, key, why);
             return;
         }
+        TalkErrand.Expect(target, from);
         serving.Add(key);
         reentry++;
         try
@@ -316,6 +333,7 @@ internal static partial class InteractableSync
             reentry--;
             serving.Remove(key);
         }
+        Session.Send(from, Channel, "IOK|" + key + "|1", true);
         toStop[key] = target;
         stopAt[key] = Time.unscaledTime + StopAfter;
     }
@@ -397,6 +415,7 @@ internal static partial class InteractableSync
             OnSceneChanged();
             if (!Session.IsInLobby) return;
             float now = Time.unscaledTime;
+            FloodGates.Tick(now);
             if (now >= nextLockScan) ScanLocks(now);
             if (toStop.Count != 0) ReleaseStops(now);
             if (pendingKey != null && now - pendingAt >= PendingTimeout)
