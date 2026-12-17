@@ -94,12 +94,24 @@ internal static class LightSync
         }
     }
 
-    private static int Pitch()
+    // Where this player looks: degrees, down is positive.
+    internal static int Pitch()
     {
         Camera cam = Camera.main;
         if (cam == null) return 0;
         Vector3 f = cam.transform.forward;
         return Mathf.RoundToInt(-Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg);
+    }
+
+    // Which way on the compass this player looks, whatever way the body faces.
+    internal static int Heading()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return 0;
+        Vector3 f = cam.transform.forward;
+        // Straight up or down the top of the view tells it.
+        if (new Vector2(f.x, f.z).sqrMagnitude < 0.0004f) f = cam.transform.up * (f.y > 0f ? -1f : 1f);
+        return Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg, 360f)) % 360;
     }
 
     // ---- receiving ----
@@ -140,7 +152,7 @@ internal static class LightSync
             // The game holds a hand flashlight in the left (secondary) hand only.
             Transform hand = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.LeftHand) ?? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
             Transform head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
-            Quaternion aim = anim == null ? Quaternion.identity : Quaternion.Euler(p.Pitch, anim.transform.eulerAngles.y, 0f);
+            Quaternion aim = anim == null ? Quaternion.identity : Quaternion.Euler(p.Pitch, anim.transform.eulerAngles.y + FigurePose.Turned(anim), 0f);
             Vector3 fwd = aim * Vector3.forward;
             Fit(ref p.HandLight, p.Hand, hand, hand == null ? Vector3.zero : hand.position + fwd * 0.12f, aim, "Coop flashlight");
             Fit(ref p.HeadLight, p.Head, head, head == null ? Vector3.zero : head.position + anim.transform.up * 0.13f + fwd * 0.12f, aim, "Coop headlamp");

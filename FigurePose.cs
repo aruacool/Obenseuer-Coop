@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Baked animations on a figure. Every frame, after the Animator has posed the body, the running clips are written over
-// that pose in the order of the layers, each faded in and out, so a seated figure can play the guitar. Then whatever
-// hangs on the body is moved along: the smoking arm, and the held items.
+// that pose in the order of the layers, each faded in and out, so a seated figure can play the guitar. Then the head and
+// upper back bend to where the player looks, and whatever hangs on the body is moved along: the smoking arm,
+// and the held items.
 internal sealed class FigurePose : MonoBehaviour
 {
     internal enum Layer { Sit, GuitarHold, GuitarPlay, Swing, Emote, Sleep, SleepArm }
@@ -12,6 +13,20 @@ internal sealed class FigurePose : MonoBehaviour
     private const string Hips = "spine";
     private static readonly float[] FadeIn = { 0.35f, 0.3f, 0.25f, 0.08f, 0.35f, 0.5f, 0.8f };
     private static readonly float[] FadeOut = { 0.3f, 0.3f, 0.35f, 0.2f, 0.3f, 0.4f, 0.6f };
+
+    // How much of the view's angle each bone takes, parents first: the rest is left to the eyes. The arms do not swing
+    // along with the back, except with a guitar, which hangs on the chest.
+    private static readonly string[] LookBones = { "spine.002", "spine.003", "spine.005", "spine.006", "upper_arm.L", "upper_arm.R" };
+    private static readonly float[] BendShare = { 0.08f, 0.12f, 0.2f, 0.35f };
+    private static readonly float[] TurnShare = { 0.06f, 0.1f, 0.3f, 0.44f };
+    private const int Chest = 1, FirstArm = 4;
+    private const float MostTurn = 90f;
+    private const float LookSpeed = 12f;
+    private const float LookLeast = 0.2f;
+    private int[] lookAt;
+    private bool noLook;
+    // Degrees: x to the right, y down.
+    private Vector2 look, lookGoal;
 
     private sealed class Slot
     {
@@ -111,6 +126,33 @@ internal sealed class FigurePose : MonoBehaviour
         if (p != null && p.slots[(int)layer] != null) p.slots[(int)layer].Held = false;
     }
 
+    // Degrees from straight ahead: down and right are positive, as the camera counts.
+    internal static void Look(Animator anim, float down, float right)
+    {
+        Vector2 goal = new Vector2(Mathf.Clamp(right, -MostTurn, MostTurn), down);
+        bool any = goal.magnitude > LookLeast;
+        FigurePose p = On(anim, any);
+        if (p == null || p.noLook) return;
+        p.lookGoal = goal;
+        if (!any || (p.lookAt == null && !p.FindLook())) return;
+        p.enabled = true;
+    }
+
+    // How far to the right the figure looks at the moment.
+    internal static float Turned(Animator anim)
+    {
+        FigurePose p = On(anim, false);
+        return p == null ? 0f : p.look.x;
+    }
+
+    private bool FindLook()
+    {
+        lookAt = Places(LookBones);
+        noLook = lookAt == null;
+        if (noLook) CoopLog.Once("FigurePose.look", "coop: a figure has other bones, its head does not follow the view");
+        return !noLook;
+    }
+
     internal static Transform Bone(Animator anim, string name)
     {
         FigurePose p = On(anim, true);
@@ -130,18 +172,23 @@ internal sealed class FigurePose : MonoBehaviour
 
     private int[] Map(EmoteClip clip)
     {
+        return Places(clip.Bones);
+    }
+
+    private int[] Places(string[] wanted)
+    {
         Transform t;
-        for (int i = 0; i < clip.Bones.Length; i++) if (!Named(clip.Bones[i], out t)) return null;
-        int[] map = new int[clip.Bones.Length];
+        for (int i = 0; i < wanted.Length; i++) if (!Named(wanted[i], out t)) return null;
+        int[] map = new int[wanted.Length];
         for (int i = 0; i < map.Length; i++)
         {
-            map[i] = names.IndexOf(clip.Bones[i]);
+            map[i] = names.IndexOf(wanted[i]);
             if (map[i] >= 0) continue;
-            Named(clip.Bones[i], out t);
+            Named(wanted[i], out t);
             map[i] = bones.Count;
             bones.Add(t);
-            names.Add(clip.Bones[i]);
-            if (clip.Bones[i] == Hips) hips = map[i];
+            names.Add(wanted[i]);
+            if (wanted[i] == Hips) hips = map[i];
         }
         Array.Resize(ref under, bones.Count);
         Array.Resize(ref wrote, bones.Count);
@@ -154,14 +201,20 @@ internal sealed class FigurePose : MonoBehaviour
     {
         try
         {
-            if (!Advance(Time.unscaledDeltaTime))
+            PuppetSmoke smoke = GetComponent<PuppetSmoke>();
+            // The smoking hand finds the lips of a level head.
+            Vector2 goal = smoke != null ? Vector2.zero : lookGoal;
+            look = Vector2.Lerp(look, goal, 1f - Mathf.Exp(-LookSpeed * Time.unscaledDeltaTime));
+            bool looking = look.magnitude > LookLeast || goal.magnitude > LookLeast;
+            if (!Advance(Time.unscaledDeltaTime) && !looking)
             {
+                look = Vector2.zero;
                 PutBack();
                 enabled = false;
                 return;
             }
             Write();
-            PuppetSmoke smoke = GetComponent<PuppetSmoke>();
+            if (looking) Bend();
             if (smoke != null) smoke.Step();
             GetComponentsInChildren(false, held);
             for (int i = 0; i < held.Count; i++) held[i].Step();
@@ -233,6 +286,37 @@ internal sealed class FigurePose : MonoBehaviour
         if (hips < 0 || bones[hips] == null) return;
         bones[hips].localPosition = at;
         hipsWrote = bones[hips].localPosition;
+    }
+
+    // Over whatever the figure does. Each bone takes its share of the turn and of the bend so that together they are one
+    // turn and one bend, and the head never tips to the side.
+    private void Bend()
+    {
+        if (lookAt == null) return;
+        Quaternion body = transform.rotation, back = Quaternion.Inverse(body), turned = Quaternion.identity, chest = Quaternion.identity;
+        float guitar = Mathf.Max(Share(Layer.GuitarHold), Share(Layer.GuitarPlay));
+        for (int i = 0; i < lookAt.Length; i++)
+        {
+            Quaternion by;
+            if (i < FirstArm)
+            {
+                Quaternion next = turned * Quaternion.AngleAxis(look.x * TurnShare[i], Vector3.up);
+                by = next * Quaternion.AngleAxis(look.y * BendShare[i], Vector3.right) * Quaternion.Inverse(turned);
+                turned = next;
+                if (i <= Chest) chest = by * chest;
+            }
+            else by = Quaternion.Slerp(Quaternion.Inverse(chest), Quaternion.identity, guitar);
+            int n = lookAt[i];
+            if (bones[n] == null) continue;
+            bones[n].rotation = body * by * back * bones[n].rotation;
+            wrote[n] = bones[n].localRotation;
+        }
+    }
+
+    private float Share(Layer layer)
+    {
+        Slot s = slots[(int)layer];
+        return s == null ? 0f : Smoking.Smooth(s.Weight);
     }
 
     private void PutBack()

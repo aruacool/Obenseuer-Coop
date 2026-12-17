@@ -10,7 +10,8 @@ internal static class PoseSync
     private const float SendInterval = 0.1f;
     private const float StaleAfter = 1f;
     private const float MaxValue = 1000f;
-    private const int FieldCount = 4;
+    private const int FieldCount = 6;
+    private const float MaxPitch = 90f;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private static readonly Dictionary<ulong, PoseRecord> records = new Dictionary<ulong, PoseRecord>();
     private static float nextSend;
@@ -21,6 +22,10 @@ internal static class PoseSync
         public bool? Crouching;
         public bool? Grounded;
         public float? VerticalSpeed;
+        // Degrees, down is positive.
+        public float? Pitch;
+        // On the compass: a seated player looks around without turning the body.
+        public float? Heading;
         public float LastSeen;
     }
 
@@ -40,7 +45,7 @@ internal static class PoseSync
         if (controller == null || controller.movement == null) return;
         nextSend = now + SendInterval;
         Vector3 velocity = controller.movement.velocity;
-        string text = string.Format(Inv, "{0:F2}|{1}|{2}|{3:F2}", new Vector2(velocity.x, velocity.z).magnitude, controller.isCrouching ? 1 : 0, controller.isGrounded ? 1 : 0, velocity.y);
+        string text = string.Format(Inv, "{0:F2}|{1}|{2}|{3:F2}|{4}|{5}", new Vector2(velocity.x, velocity.z).magnitude, controller.isCrouching ? 1 : 0, controller.isGrounded ? 1 : 0, velocity.y, LightSync.Pitch(), LightSync.Heading());
         Session.SendAll(Channel, text, false);
     }
 
@@ -66,7 +71,7 @@ internal static class PoseSync
     internal static bool Parse(string text, out PoseRecord record)
     {
         record = new PoseRecord();
-        string[] parts = text.Split('|');
+        string[] parts = text.Split(new[] { '|' });
         if (parts.Length > FieldCount) return false;
         float number;
         bool flag;
@@ -89,6 +94,16 @@ internal static class PoseSync
         {
             if (!ReadValue(parts[3], out number)) return false;
             record.VerticalSpeed = number;
+        }
+        if (Has(parts, 4))
+        {
+            if (!ReadValue(parts[4], out number) || Math.Abs(number) > MaxPitch) return false;
+            record.Pitch = number;
+        }
+        if (Has(parts, 5))
+        {
+            if (!ReadValue(parts[5], out number) || number < 0f || number > 360f) return false;
+            record.Heading = number;
         }
         return true;
     }

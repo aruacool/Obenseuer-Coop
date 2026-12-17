@@ -188,6 +188,7 @@ internal static class Puppet
                 if (seat != null && seat.Lying) Lie(pair.Key, figure, seat, blend, dt);
                 else if (seat != null) Seat(figure, seat, blend, dt);
                 else Walk(pair.Key, figure, blend, dt);
+                if (figure.Anim != null) LookAlong(pair.Key, figure, seat);
                 if (figure.Ap != null && Ready(figure.Ap)) ApplyLook(pair.Key, figure);
                 else WaitingLook(pair.Key, figure);
                 if (figure.Label != null && camera != null) figure.Label.transform.rotation = camera.transform.rotation;
@@ -197,6 +198,24 @@ internal static class Puppet
         {
             CoopLog.Once("Puppet.Tick", e);
         }
+    }
+
+    // The head goes where the player looks. Left and right only on a seat: otherwise the whole body turns that way.
+    private static void LookAlong(ulong id, Figure figure, SitWire.SitRecord seat)
+    {
+        float down = 0f, right = 0f;
+        if (!figure.Lying && !Emote.IsDancing(id))
+        {
+            bool mirror = id == 0 && Plugin.MirrorOn;
+            PoseSync.PoseRecord pose = mirror ? null : PoseSync.Get(id);
+            if (mirror) down = LightSync.Pitch();
+            else if (pose != null)
+            {
+                down = pose.Pitch ?? 0f;
+                if (seat != null && pose.Heading.HasValue) right = Mathf.DeltaAngle(seat.Yaw, pose.Heading.Value);
+            }
+        }
+        FigurePose.Look(figure.Anim, down, right);
     }
 
     private static void Walk(ulong id, Figure figure, float blend, float dt)

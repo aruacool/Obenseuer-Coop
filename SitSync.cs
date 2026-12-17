@@ -97,16 +97,11 @@ internal static class SitSync
         Transform parent = PlayerLocator.instance.transform.parent;
         InteractableChair chair = parent != null ? parent.GetComponent<InteractableChair>() : null;
         if (chair == null) return false;
-        if (chair.animationNodes != null && chair.animationNodes.Count > 0 && chair.animationNodes[0] != null)
-        {
-            Transform node = chair.animationNodes[0].transform;
-            pos = node.position;
-            yaw = node.eulerAngles.y;
-            return true;
-        }
-        pos = chair.transform.position;
-        Transform view = chair.cameraPosition != null ? chair.cameraPosition : chair.transform;
-        yaw = view.eulerAngles.y;
+        Transform node = chair.animationNodes != null && chair.animationNodes.Count > 0 && chair.animationNodes[0] != null ? chair.animationNodes[0].transform : null;
+        pos = node != null ? node.position : chair.transform.position;
+        // Straight ahead is the middle of what the seated player can see. The game's camera hangs backwards on its base,
+        // and the seat holds the direction of that base.
+        yaw = chair.cameraPosition != null ? Mathf.Repeat(chair.cameraPosition.eulerAngles.y + 180f, 360f) : (node != null ? node : chair.transform).eulerAngles.y;
         return true;
     }
 }

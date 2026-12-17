@@ -330,6 +330,17 @@ class GameChecks
         Has("Crosshair", "crosshair", null);
         Has("InteractObjects", "disableInteracting", typeof(bool));
         Check(game.GetType("Sleep").GetMethod("Use", All, null, Type.EmptyTypes, null) != null && game.GetType("WaitingController").GetProperty("IsSleeping", All) != null, "a bed in use and a sleeping player can be told");
+        Has("InteractableChair", "cameraPosition", null);
+        // A player's pose carries where they look, down is positive.
+        MethodInfo pose = mod.GetType("PoseSync").GetMethod("Parse", All);
+        foreach (string line in new[] { "1.50|0|1|0.00|-35", "1.50|0|1|0.00|90", "1.50|0|1|0.00|91", "1.50|0|1|0.00|NaN", "1.50|0|1|0.00|-35|270", "1.50|0|1|0.00|1|361", "1.50|0|1|0.00|1|-2", "1.50|0|1|0.00|1|2|3" })
+        {
+            object[] args = { line, null };
+            bool read = (bool)pose.Invoke(null, args);
+            bool good = line.EndsWith("|-35") || line.EndsWith("|90") || line.EndsWith("|270");
+            object pitch = read ? args[1].GetType().GetField("Pitch", All).GetValue(args[1]) : null;
+            Check(read == good && (!good || (float)pitch == (line.EndsWith("|90") ? 90f : -35f)), "the view angle in a pose: " + line);
+        }
         // A line's script sets its variables inside the Lua interpreter: the real one runs here.
         Assembly talks = Assembly.Load("Assembly-CSharp-firstpass");
         Type lua = talks.GetType("PixelCrushers.DialogueSystem.Lua"), dialogueLua = talks.GetType("PixelCrushers.DialogueSystem.DialogueLua");
