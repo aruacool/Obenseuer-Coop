@@ -15,6 +15,9 @@ internal static class EmoteTests
         EmoteClip clip = Smooth("twerk", 22, true);
         Assert(clip.Bones[0] == "spine", "the hips first");
         Smooth("sit", 22, true);
+        EmoteClip sleep = Smooth("sleep", 22, true), arm = Smooth("sleep_arm", 3, true);
+        Assert(sleep.Bones[0] == "spine" && sleep.Frames == arm.Frames && sleep.Fps == arm.Fps, "the arm over a friend keeps time with the sleeper");
+        for (int i = 0; i < 3; i++) Assert(arm.Bones[i].EndsWith(".R") && Array.IndexOf(sleep.Bones, arm.Bones[i]) >= 0, "it moves the upper arm only");
         EmoteClip hold = Smooth("guitar_hold", 13, true), play = Smooth("guitar_play", 13, true), swing = Smooth("swing", 13, false);
         for (int i = 0; i < 13; i++) Assert(hold.Bones[i] == play.Bones[i] && hold.Bones[i] == swing.Bones[i] && hold.Bones[i] != "spine", "the upper body clips leave the legs alone");
 

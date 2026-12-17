@@ -11,6 +11,9 @@ internal static class Puppet
     private const float Smoothing = 10f;
     private const float LabelHeight = 2.1f;
     private const float LabelSize = 3f;
+    // The names of people in one bed stand above one another.
+    private const float LyingLabelHeight = 0.75f;
+    private const float LyingLabelStep = 0.22f;
     private const float AnimDamp = 0.1f;
     private const float RunSpeed = 5f;
     private const float CrouchSpeed = 1f;
@@ -44,6 +47,7 @@ internal static class Puppet
         public int ApplyFails;
         public float ApplyAt;
         public bool Visible;
+        public bool Lying;
         public bool Built;
         public float BuildAt;
         public float BuildDelay;
@@ -180,7 +184,9 @@ internal static class Puppet
                 Figure figure = pair.Value;
                 if (figure.Shell == null || !figure.Visible) continue;
                 SitWire.SitRecord seat = SitSync.Get(pair.Key);
-                if (seat != null) Seat(figure, seat, blend, dt);
+                if (figure.Lying && (seat == null || !seat.Lying)) GetUp(figure);
+                if (seat != null && seat.Lying) Lie(pair.Key, figure, seat, blend, dt);
+                else if (seat != null) Seat(figure, seat, blend, dt);
                 else Walk(pair.Key, figure, blend, dt);
                 if (figure.Ap != null && Ready(figure.Ap)) ApplyLook(pair.Key, figure);
                 else WaitingLook(pair.Key, figure);
@@ -213,6 +219,37 @@ internal static class Puppet
         tr.position = Vector3.Lerp(tr.position, new Vector3(seat.X, seat.Y, seat.Z), blend);
         tr.rotation = Quaternion.Euler(0f, Mathf.LerpAngle(tr.eulerAngles.y, seat.Yaw, blend), 0f);
         Animate(figure, null, 0f, 0f, dt, true);
+    }
+
+    // In a bed, close behind whoever else lies in it. Each breathes in their own time.
+    private static void Lie(ulong id, Figure figure, SitWire.SitRecord bed, float blend, float dt)
+    {
+        int index, count;
+        SitSync.Row(id, bed, out index, out count);
+        Transform tr = figure.Shell.transform;
+        Quaternion facing = Quaternion.Euler(0f, bed.Yaw, 0f);
+        Vector3 goal = new Vector3(bed.X, bed.Y, bed.Z) + facing * Vector3.right * BedPlace.Offset(index, count);
+        tr.position = Vector3.Lerp(tr.position, goal, blend);
+        tr.rotation = Quaternion.Slerp(tr.rotation, facing, blend);
+        Animate(figure, null, 0f, 0f, dt, false);
+        if (FigurePose.Play(figure.Anim, FigurePose.Layer.Sleep, FigureClips.Get(FigureClips.Sleep), index * 1.7f) == null)
+        {
+            if (figure.Anim != null) CoopLog.Once("Puppet.sleep", "coop: a sleeping figure has other bones, it stands on its bed");
+            return;
+        }
+        figure.Lying = true;
+        // An arm over the one in front, if there is one.
+        if (index < count - 1) FigurePose.Play(figure.Anim, FigurePose.Layer.SleepArm, FigureClips.Get(FigureClips.SleepArm), index * 1.7f);
+        else FigurePose.Stop(figure.Anim, FigurePose.Layer.SleepArm);
+        if (figure.Label != null) figure.Label.transform.localPosition = new Vector3(0f, LyingLabelHeight + LyingLabelStep * index, 0f);
+    }
+
+    private static void GetUp(Figure figure)
+    {
+        figure.Lying = false;
+        FigurePose.Stop(figure.Anim, FigurePose.Layer.Sleep);
+        FigurePose.Stop(figure.Anim, FigurePose.Layer.SleepArm);
+        if (figure.Label != null) figure.Label.transform.localPosition = new Vector3(0f, LabelHeight, 0f);
     }
 
     private static float PlanarSpeed(PoseSync.PoseRecord pose, Transform tr, Vector3 before, float dt)

@@ -329,6 +329,7 @@ class GameChecks
         Check(game.GetType("SaveController").GetMethod("Autosave", All) != null && game.GetType("EventCamera") != null, "the world can be saved without the Save button");
         Has("Crosshair", "crosshair", null);
         Has("InteractObjects", "disableInteracting", typeof(bool));
+        Check(game.GetType("Sleep").GetMethod("Use", All, null, Type.EmptyTypes, null) != null && game.GetType("WaitingController").GetProperty("IsSleeping", All) != null, "a bed in use and a sleeping player can be told");
         // A line's script sets its variables inside the Lua interpreter: the real one runs here.
         Assembly talks = Assembly.Load("Assembly-CSharp-firstpass");
         Type lua = talks.GetType("PixelCrushers.DialogueSystem.Lua"), dialogueLua = talks.GetType("PixelCrushers.DialogueSystem.DialogueLua");
@@ -370,7 +371,7 @@ class GameChecks
         Check(game.GetType("InteractableShower").GetMethod("StopWater", All, null, Type.EmptyTypes, null) != null, "a shower can stop its water");
         Has("WieldableItem.MeleeWeapon", "holdStarted", typeof(bool));
         foreach (string step in new[] { "onPrimaryUse", "Use", "PrimaryStopHold" }) Check(game.GetType("WieldableItem.MeleeWeapon").GetMethod(step, All, null, Type.EmptyTypes, null) != null, "MeleeWeapon." + step + " is still there");
-        foreach (string clip in new[] { "twerk", "sit", "guitar_hold", "guitar_play", "swing" }) Check(mod.GetManifestResourceInfo(clip + ".emote") != null, "the animation " + clip + " is in the mod file");
+        foreach (string clip in new[] { "twerk", "sit", "guitar_hold", "guitar_play", "swing", "sleep", "sleep_arm" }) Check(mod.GetManifestResourceInfo(clip + ".emote") != null, "the animation " + clip + " is in the mod file");
         Check(game.GetType("WaitingController").GetMethod("Sleep", All, null, new[] { typeof(int) }, null).ReturnType == typeof(bool), "WaitingController.Sleep(seconds) is still there");
     }
     static void Menus()

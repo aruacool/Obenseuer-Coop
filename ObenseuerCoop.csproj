@@ -20,6 +20,8 @@
     <EmbeddedResource Include="emotes/guitar_hold.emote" LogicalName="guitar_hold.emote" />
     <EmbeddedResource Include="emotes/guitar_play.emote" LogicalName="guitar_play.emote" />
     <EmbeddedResource Include="emotes/swing.emote" LogicalName="swing.emote" />
+    <EmbeddedResource Include="emotes/sleep.emote" LogicalName="sleep.emote" />
+    <EmbeddedResource Include="emotes/sleep_arm.emote" LogicalName="sleep_arm.emote" />
   </ItemGroup>
 
   <ItemGroup>

@@ -386,8 +386,9 @@ internal static class HeldSync
             Peer p = pair.Value;
             Fit(anim, p.Right, ref p.RightObj, ref p.RightBuilt, true);
             Fit(anim, p.Left, ref p.LeftObj, ref p.LeftBuilt, false);
-            // A dancing figure has its hands on its thighs: what it holds is put out of sight until the dance is over.
-            bool dancing = Emote.IsDancing(pair.Key);
+            // A dancing figure has its hands on its thighs, and nobody takes a tool to bed: what it holds is put out of
+            // sight until that is over.
+            bool dancing = Emote.IsDancing(pair.Key) || SitSync.IsLying(pair.Key);
             if (p.LeftObj != null && p.LeftObj.activeSelf == dancing) p.LeftObj.SetActive(!dancing);
             // While the figure smokes, the right hand holds the cigarette at the lips: a tool in that hand is put out of
             // sight until it is done (following the hand, a crowbar or an axe would go through the face).

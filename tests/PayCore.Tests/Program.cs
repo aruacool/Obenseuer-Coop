@@ -28,6 +28,7 @@ internal static class Program
         Run("ClockStepTests", ClockStepTests.Run);
         Run("LeaveConfirmTests", LeaveConfirmTests.Run);
         Run("RestRuleTests", RestRuleTests.Run);
+        Run("BedPlaceTests", BedPlaceTests.Run);
         Run("EmoteTests", EmoteTests.Run);
         Run("NpcGlideTests", NpcGlideTests.Run);
         Run("MailWireTests", MailWireTests.Run);

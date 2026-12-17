@@ -11,31 +11,36 @@ internal static class SitSync
     private static readonly Dictionary<ulong, SitWire.SitRecord> records = new Dictionary<ulong, SitWire.SitRecord>();
     private static float nextCheck;
     private static float nextSend;
-    private static bool sitting;
-    private static Vector3 lastPos;
-    private static float lastYaw;
+    private static string last = "";
+    // This player's own place in a bed, for their own figure (EmoteView.Self).
+    private static SitWire.SitRecord mine;
+    private static readonly List<ulong> row = new List<ulong>();
 
     public static void Tick()
     {
         float now = Time.unscaledTime;
-        if (now < nextCheck || !Session.IsInLobby) return;
+        if (!Session.IsInLobby)
+        {
+            if (mine != null) BedSpot.ShowSelf(false);
+            mine = null;
+            return;
+        }
+        if (now < nextCheck) return;
         nextCheck = now + CheckInterval;
         Vector3 pos;
         float yaw;
-        if (LocalSeat(out pos, out yaw))
+        bool lying = BedSpot.Local(out pos, out yaw);
+        mine = lying ? new SitWire.SitRecord { Lying = true, X = pos.x, Y = pos.y, Z = pos.z, Yaw = yaw } : null;
+        BedSpot.ShowSelf(lying);
+        string text = lying ? SitWire.Bed(pos.x, pos.y, pos.z, yaw) : LocalSeat(out pos, out yaw) ? SitWire.Seat(pos.x, pos.y, pos.z, yaw) : "";
+        if (text.Length > 0)
         {
-            if (sitting && now < nextSend && pos == lastPos && yaw == lastYaw) return;
+            if (text == last && now < nextSend) return;
             nextSend = now + ResendInterval;
-            sitting = true;
-            lastPos = pos;
-            lastYaw = yaw;
-            Session.SendAll(Channel, SitWire.Seat(pos.x, pos.y, pos.z, yaw), false);
+            Session.SendAll(Channel, text, false);
         }
-        else if (sitting)
-        {
-            sitting = false;
-            Session.SendAll(Channel, SitWire.Stand(), true);
-        }
+        else if (last.Length > 0) Session.SendAll(Channel, SitWire.Stand(), true);
+        last = text;
     }
 
     public static void Handle(ulong sender, string text)
@@ -52,9 +57,36 @@ internal static class SitSync
 
     public static SitWire.SitRecord Get(ulong peer)
     {
+        if (peer == EmoteView.Self) return mine;
         SitWire.SitRecord record;
-        if (!records.TryGetValue(peer, out record) || !record.Sitting || Time.unscaledTime - record.LastSeen > StaleAfter) return null;
+        if (!records.TryGetValue(peer, out record) || (!record.Sitting && !record.Lying) || Time.unscaledTime - record.LastSeen > StaleAfter) return null;
         return record;
+    }
+
+    public static bool IsLying(ulong peer)
+    {
+        SitWire.SitRecord record = Get(peer);
+        return record != null && record.Lying;
+    }
+
+    // This player's place among those in the same bed: the first is at the back of the row, the last at the front.
+    public static void Row(ulong peer, SitWire.SitRecord bed, out int index, out int count)
+    {
+        row.Clear();
+        if (mine != null && peer != EmoteView.Self && Same(mine, bed)) row.Add(Session.Me);
+        foreach (KeyValuePair<ulong, SitWire.SitRecord> pair in records)
+        {
+            if (pair.Key == peer || Puppet.ShellOf(pair.Key) == null) continue;
+            SitWire.SitRecord other = Get(pair.Key);
+            if (other != null && other.Lying && Same(other, bed)) row.Add(pair.Key);
+        }
+        index = BedPlace.Index(peer == EmoteView.Self ? Session.Me : peer, row);
+        count = row.Count + 1;
+    }
+
+    private static bool Same(SitWire.SitRecord a, SitWire.SitRecord b)
+    {
+        return new Vector3(a.X - b.X, a.Y - b.Y, a.Z - b.Z).sqrMagnitude < BedPlace.SameBed * BedPlace.SameBed;
     }
 
     private static bool LocalSeat(out Vector3 pos, out float yaw)

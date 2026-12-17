@@ -7,11 +7,11 @@ using UnityEngine;
 // hangs on the body is moved along: the smoking arm, and the held items.
 internal sealed class FigurePose : MonoBehaviour
 {
-    internal enum Layer { Sit, GuitarHold, GuitarPlay, Swing, Emote }
+    internal enum Layer { Sit, GuitarHold, GuitarPlay, Swing, Emote, Sleep, SleepArm }
 
     private const string Hips = "spine";
-    private static readonly float[] FadeIn = { 0.35f, 0.3f, 0.25f, 0.08f, 0.35f };
-    private static readonly float[] FadeOut = { 0.3f, 0.3f, 0.35f, 0.2f, 0.3f };
+    private static readonly float[] FadeIn = { 0.35f, 0.3f, 0.25f, 0.08f, 0.35f, 0.5f, 0.8f };
+    private static readonly float[] FadeOut = { 0.3f, 0.3f, 0.35f, 0.2f, 0.3f, 0.4f, 0.6f };
 
     private sealed class Slot
     {

@@ -10,7 +10,9 @@ internal static class SitWire
 
     internal sealed class SitRecord
     {
+        // On a seat, or lying in a bed: then the place is the middle of its mattress and the yaw points to the pillow.
         public bool Sitting;
+        public bool Lying;
         public float X;
         public float Y;
         public float Z;
@@ -28,18 +30,24 @@ internal static class SitWire
         return string.Format(Inv, "1|{0:F2}|{1:F2}|{2:F2}|{3:F2}", x, y, z, yaw);
     }
 
+    public static string Bed(float x, float y, float z, float yaw)
+    {
+        return "2" + Seat(x, y, z, yaw).Substring(1);
+    }
+
     public static bool Parse(string text, out SitRecord record)
     {
         record = new SitRecord();
         string[] parts = text.Split('|');
         if (parts.Length == 1 && parts[0] == "0") return true;
-        if (parts.Length != FieldCount || parts[0] != "1") return false;
+        if (parts.Length != FieldCount || (parts[0] != "1" && parts[0] != "2")) return false;
         float x;
         float y;
         float z;
         float yaw;
         if (!ReadValue(parts[1], MaxCoordinate, out x) || !ReadValue(parts[2], MaxCoordinate, out y) || !ReadValue(parts[3], MaxCoordinate, out z) || !ReadValue(parts[4], MaxYaw, out yaw)) return false;
-        record.Sitting = true;
+        record.Sitting = parts[0] == "1";
+        record.Lying = !record.Sitting;
         record.X = x;
         record.Y = y;
         record.Z = z;

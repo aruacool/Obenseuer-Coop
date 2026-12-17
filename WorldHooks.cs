@@ -155,8 +155,9 @@ internal static class WorldHooks
         return BedHold.SleepPrefix(__instance, ___setAlarm);
     }
 
-    public static void BedUsePostfix()
+    public static void BedUsePostfix(Sleep __instance)
     {
+        BedSpot.Used(__instance);
         BedVote.BedUse();
     }
 

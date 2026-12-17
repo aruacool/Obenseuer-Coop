@@ -82,7 +82,7 @@ internal static class Emote
         if (!Session.IsInLobby) return "You can only dance in a co-op lobby.";
         if (Clip() == null) return "The dance could not be loaded, see the co-op log.";
         if (GameRefs.LocalPlayer == null || !GameRefs.BodyReady) return "You cannot dance right now.";
-        if (InteractableChair.PlayerIsSitting) return "Stand up first.";
+        if (InteractableChair.PlayerIsSitting || BedHold.Holding) return "Stand up first.";
         return Busy() ? "Stand still on the ground first." : null;
     }
 

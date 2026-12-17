@@ -26,7 +26,7 @@ internal static class EmoteView
     private static bool saved;
     private static float back;
     // The dancer as the others see them: the game's own body is a plain man, whoever the player chose to be.
-    private const ulong Self = ulong.MaxValue;
+    internal const ulong Self = ulong.MaxValue;
     private static float facing;
     private static bool stoppedUse, hidCrosshair, dressed;
     private static readonly FieldInfo CrosshairPicture = AccessTools.Field(typeof(Crosshair), "crosshair");

@@ -8,7 +8,7 @@ The host's world is the real one. Guests play inside a copy of it, and everythin
 
 - Lobby and joining through Steam invites, with friends-only lobbies of up to 4 players
 - The host's clock and weather, plus a sleep vote: time only skips once everyone is in bed
-- Other players, shown as characters with their name, look and pose, including sitting on seats
+- Other players, shown as characters with their name, look and pose, including sitting on seats and sleeping in beds, up to four side by side in one
 - Building: placing, moving and removing furniture
 - Floor items, coins and containers, with a lock so only one player uses a container at a time
 - Doors, locks, switches and other interactables
