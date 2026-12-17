@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Remove="tests/**" />
+    <EmbeddedResource Include="emotes/twerk.emote" LogicalName="twerk.emote" />
   </ItemGroup>
 
   <ItemGroup>

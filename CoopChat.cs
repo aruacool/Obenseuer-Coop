@@ -413,7 +413,7 @@ internal static partial class CoopChat
         string rest = sep < 0 ? "" : body.Substring(sep + 1).Trim();
         if (name == "/help")
         {
-            Note("Chat: Enter sends, Escape closes. Commands: /me text, /pay name amount (add rm to send RM), /mute name (hides their lines on your screen only), /unmute name, /clear.");
+            Note("Chat: Enter sends, Escape closes. Commands: /me text, /pay name amount (add rm to send RM), /mute name (hides their lines on your screen only), /unmute name, /clear, /twerk (again to stop).");
             return;
         }
         if (name == "/clear")
@@ -434,6 +434,11 @@ internal static partial class CoopChat
         if (name == "/mute" || name == "/unmute")
         {
             Mute(rest, name == "/mute");
+            return;
+        }
+        if (name == "/twerk")
+        {
+            Emote.Command();
             return;
         }
         if (name == "/pay")

@@ -292,6 +292,9 @@ class GameChecks
         Has("WaitingController", "waitingType", rest);
         Check((int)Enum.Parse(rest, "None") == 0 && (int)Enum.Parse(rest, "Arrest") == 9 && Enum.GetValues(rest).Length == 13, "the kinds of rest are numbered as the save rule expects");
         Has("ShowVersion", "Versiontext", null);
+        Has("ThirdPersonCameraCollision", "currentDistance", typeof(float));
+        Has("ThirdPersonCameraCollision", "firstpersonOnly", typeof(bool));
+        Has("ThirdPersonCameraCollision", "disableThirdPerson", typeof(bool));
         Check(game.GetType("WaitingController").GetMethod("Sleep", All, null, new[] { typeof(int) }, null).ReturnType == typeof(bool), "WaitingController.Sleep(seconds) is still there");
     }
     static void Menus()

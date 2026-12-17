@@ -57,5 +57,8 @@
     <Compile Include="../../ClockStep.cs" />
     <Compile Include="../../ContainerBudget.cs" />
     <Compile Include="../../JoinRule.cs" />
+    <Compile Include="../../EmoteWire.cs" />
+    <Compile Include="../../EmoteClip.cs" />
+    <EmbeddedResource Include="../../emotes/twerk.emote" LogicalName="twerk.emote" />
   </ItemGroup>
 </Project>

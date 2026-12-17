@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.24";
+    public const string LobbyVersion = "0.12.2-dtail.25";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -284,6 +284,7 @@ public class Plugin : BaseUnityPlugin
             FrameProbe.Mark("Session.Tick");
             BackgroundRun.Tick();
             FrameProbe.Mark("BackgroundRun.Tick");
+            Emote.Tick();
             OwnBody.Tick();
             FrameProbe.Mark("OwnBody.Tick");
             JournalSync.Tick();
