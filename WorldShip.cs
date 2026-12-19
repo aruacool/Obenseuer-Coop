@@ -373,6 +373,7 @@ internal static partial class WorldShip
             return;
         }
         state = SendState.Sending;
+        Session.TellSending(guest, transfer, blob.Length);
         nextMark = MarkStep;
         CoopLog.Log.Info("coop: blob " + blob.Length + " bytes to " + guest + ":" + Describe(manifest));
         if (CoopDebug.On("world")) CoopDebug.Event("world", "state", "Saving to Sending, the " + BlobName + " blob of " + blob.Length + " bytes goes to " + guest + " as transfer " + transfer);

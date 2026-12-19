@@ -183,15 +183,28 @@ internal static class RestRuleTests
         Assert(!UpgradeKeep.Keep(true, true, true, true, true, 1, 2, false, false), "another level is rebuilt");
         Assert(!UpgradeKeep.Keep(true, true, true, true, true, 1, 1, false, true) && !UpgradeKeep.Keep(true, true, true, true, true, 1, 1, true, false), "starting or ending the building work is rebuilt");
 
-        Assert(JoinStages.Of(false, false, false, false, false, false, false) == JoinStages.Step.None, "not joining shows nothing");
-        Assert(JoinStages.Of(true, false, false, false, false, false, false) == JoinStages.Step.Asking, "asked, no answer yet");
-        Assert(JoinStages.Of(true, true, false, false, false, false, false) == JoinStages.Step.HostSending, "accepted, the world is on its way");
-        Assert(JoinStages.Of(false, false, true, false, false, false, false) == JoinStages.Step.Placing, "unpacking the world");
-        Assert(JoinStages.Of(false, false, false, true, false, false, false) == JoinStages.Step.Loading, "loading the save");
-        Assert(JoinStages.Of(false, false, false, false, true, true, false) == JoinStages.Step.Arriving, "loaded, waiting to be placed");
-        Assert(JoinStages.Of(false, false, false, false, true, false, false) == JoinStages.Step.None, "in the world, the screen goes");
-        Assert(JoinStages.Of(false, false, false, true, false, false, true) == JoinStages.Step.None, "a trip with the host has its own screen");
-        Assert(JoinStages.Names.Length == 5 && JoinStages.Clock(59.9f) == "59 s" && JoinStages.Clock(125f) == "2:05", "step names and clock");
+        Assert(JoinStages.Of(false, false, false, false, false, false, false, false, false) == JoinStages.Step.None, "not joining shows nothing");
+        Assert(JoinStages.Of(true, false, false, false, false, false, false, false, false) == JoinStages.Step.Asking, "asked, no answer yet");
+        Assert(JoinStages.Of(true, true, false, false, false, false, false, false, false) == JoinStages.Step.HostSaving, "accepted, the host saves");
+        Assert(JoinStages.Of(true, true, true, false, false, false, false, false, false) == JoinStages.Step.Receiving, "the world is on its way");
+        Assert(JoinStages.Of(false, false, false, true, false, false, false, false, false) == JoinStages.Step.Unpacking, "unpacking the world");
+        Assert(JoinStages.Of(false, false, false, false, true, false, false, false, false) == JoinStages.Step.LoadingArea, "loading the area");
+        Assert(JoinStages.Of(false, false, false, false, true, true, false, false, false) == JoinStages.Step.SettingUp, "the area is in, the save is set up");
+        Assert(JoinStages.Of(false, false, false, false, false, false, true, true, false) == JoinStages.Step.Arriving, "loaded, waiting to be placed");
+        Assert(JoinStages.Of(false, false, false, false, false, false, true, false, false) == JoinStages.Step.None, "in the world, the screen goes");
+        Assert(JoinStages.Of(false, false, false, false, true, false, false, false, true) == JoinStages.Step.None, "a trip with the host has its own screen");
+        Assert(JoinStages.Names.Length == 7 && JoinStages.Clock(59.9f) == "59 s" && JoinStages.Clock(125f) == "2:05", "step names and clock");
+        float last = 0f;
+        for (int k = 0; k < JoinStages.Names.Length; k++)
+        {
+            JoinStages.Step at = (JoinStages.Step)k;
+            float begin = JoinStages.Overall(at, 0f, 0f), mid = JoinStages.Overall(at, -1f, 600f), end = JoinStages.Overall(at, 1f, 0f);
+            Assert(begin >= last - 1e-5f && begin < mid && mid < end && end <= 1f, "the bar only moves on: " + at);
+            last = end;
+        }
+        Assert(Math.Abs(last - 1f) < 1e-4f && JoinStages.Overall(JoinStages.Step.Asking, 0f, 0f) == 0f, "the bar runs from empty to full");
+        Assert(JoinStages.Guess(1e6f, 3f) < 0.93f && JoinStages.Guess(0f, 3f) == 0f, "a guessed step never looks done");
+        Assert(JoinStages.Megabytes(0.5f, 3145728) == "1.5 of 3.0 MB" && JoinStages.Megabytes(0.5f, 0) == "", "received megabytes");
     }
 
     private static void Assert(bool ok, string message)

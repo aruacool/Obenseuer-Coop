@@ -108,6 +108,18 @@ internal static partial class Session
     }
 
     // A join request is shown as "Joining world" once the host accepted it, or when the guest asked by hand.
+    // Why the host's game cannot send its world yet, or empty.
+    public static string HostWhy
+    {
+        get { return hostWhy; }
+    }
+
+    // The guest's join screen watches the transfer of its world: "WSND|<transfer>|<bytes>".
+    internal static void TellSending(ulong guest, int transfer, int bytes)
+    {
+        Send(guest, WorldChannel, "WSND|" + transfer + "|" + bytes, true);
+    }
+
     public static bool JoinShown
     {
         get { return joinPending && (joinAccepted || !AutoJoinArmed); }
@@ -352,6 +364,12 @@ internal static partial class Session
             else if (text.StartsWith("WACK|", StringComparison.Ordinal))
             {
                 if (IsGuest && from == HostId) HandleAck(text);
+            }
+            else if (text.StartsWith("WSND|", StringComparison.Ordinal))
+            {
+                string[] f = text.Split('|');
+                int id, bytes;
+                if (IsGuest && from == HostId && f.Length == 3 && int.TryParse(f[1], out id) && int.TryParse(f[2], out bytes) && id >= 0 && bytes > 0) JoinScreen.HostSending(id, bytes);
             }
             else if (text.StartsWith(TravelPrefix, StringComparison.Ordinal))
             {

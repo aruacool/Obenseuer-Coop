@@ -9,7 +9,7 @@ FPS, COUNT = 30,120
 HITS = {'a':[0,9,18,24,30,36,45,54,60,66,72,93,102,108,114,120],
         'b':list(range(0,121,10)),
         'c':[0,9,18,27,36,45,54,60,75,84,93,102,111,120]}
-FREEZE, HOLD = 60,15
+FREEZE, HOLD = 60,0  # a held pose read as the dance hanging in the game
 LAPS = 5
 TILT,SNAP = 6,68
 LOW,BOUNCE,BACK,KICK = .575,.120,-.245,.066

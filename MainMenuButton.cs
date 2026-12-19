@@ -165,7 +165,7 @@ internal static partial class MainMenuButton
         return null;
     }
 
-    private static UnityEngine.UI.Button CloneButton(UnityEngine.UI.Button template, Transform parent, string name, string label, Action onClick)
+    internal static UnityEngine.UI.Button CloneButton(UnityEngine.UI.Button template, Transform parent, string name, string label, Action onClick)
     {
         GameObject copy = (GameObject)UnityEngine.Object.Instantiate(template.gameObject, parent, false);
         StripLocalization(copy);

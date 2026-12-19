@@ -19,7 +19,7 @@ public class Plugin : BaseUnityPlugin
     public const string PluginGuid = "obenseuer.coop";
     public const string Version = "0.12.2";
     // Lobby/handshake version of this custom build: official 0.12.2 players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.12.2-dtail.32";
+    public const string LobbyVersion = "0.12.2-dtail.33";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
@@ -148,6 +148,7 @@ public class Plugin : BaseUnityPlugin
         if (!TenementState.Install()) CoopLog.Log.Error("coop: tenement state hooks did not install");
         if (!TenantActions.Install()) CoopLog.Log.Error("coop: tenant action hooks did not install");
         if (!TenementPanelGuest.Install()) CoopLog.Log.Error("coop: the tenement menu hooks did not install, guests cannot open it");
+        if (!PauseMods.Install()) CoopLog.Log.Error("coop: the Mods button could not move to the Esc menu, the framework keeps its Mods tab");
         if (!RenovationGuard.Install()) CoopLog.Log.Error("coop: renovation guard did not install");
         if (!RenovationSync.Install()) CoopLog.Log.Error("coop: renovation purchase hooks did not install, guests cannot buy renovations");
         if (!TenementRentHooks.Install()) CoopLog.Log.Error("the tenement rent guard did not install, a guest can be paid rent on top of the host");
@@ -279,6 +280,7 @@ public class Plugin : BaseUnityPlugin
         MainMenuButton.Tick();
         FrameProbe.Mark("MainMenuButton.Tick");
         TitleBadge.Tick();
+        PauseMods.Tick();
         TickPopup();
         FrameProbe.Mark("TickPopup");
         try
