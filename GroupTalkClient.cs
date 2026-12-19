@@ -242,7 +242,7 @@ internal static class GroupTalkClient
         }
         int id = m.Id;
         string who = Session.DisplayName(m.Starter);
-        GroupTalkPrompt.Show(id, who, m.Label, true, delegate (bool yes)
+        GroupTalkPrompt.Show(id, m.Starter, who, m.Label, true, delegate (bool yes)
         {
             ToHost(GroupTalkWire.Ans(id, yes));
             CoopLog.Log.Info("coop: group talk " + id + " answered " + (yes ? "yes" : "no"));
@@ -266,7 +266,7 @@ internal static class GroupTalkClient
             CoopLog.Log.Info("coop: group talk " + id + " is not asked about, this player is in a talk of their own");
             return;
         }
-        GroupTalkPrompt.Show(id, who, m.Label, false, delegate (bool yes)
+        GroupTalkPrompt.Show(id, m.Starter, who, m.Label, false, delegate (bool yes)
         {
             ToHost(GroupTalkWire.Ans(id, yes));
             CoopLog.Log.Info("coop: group talk " + id + " invite answered " + (yes ? "yes" : "no"));

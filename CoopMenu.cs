@@ -39,6 +39,15 @@ internal sealed class CoopMenu
     }
 
     internal static TMP_FontAsset LobbyFont;
+
+    internal static TMP_FontAsset Font
+    {
+        get
+        {
+            if (font == null) font = ResolveFont();
+            return font;
+        }
+    }
     private static bool CoversLabels(Func<char,bool> has)
     {
         foreach (char c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-()/.,")

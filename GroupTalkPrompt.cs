@@ -13,6 +13,8 @@ internal static class GroupTalkPrompt
     private static TMP_Text timer;
     private static RectTransform progress;
     private static int seconds;
+    // A watch offer floats over the talker (GroupTalkBubble); a quest vote stays a card, everyone must answer it.
+    private static bool bubble;
     private const float Width = 500f;
     private const float Height = 174f;
 
@@ -21,13 +23,20 @@ internal static class GroupTalkPrompt
         return showingId != 0 && showingId == id;
     }
 
-    public static void Show(int id, string player, string npc, bool vote, Action<bool> onAnswer)
+    public static void Show(int id, ulong starter, string player, string npc, bool vote, Action<bool> onAnswer)
     {
         if (Showing(id)) return;
         if (showingId != 0) Answer(false);
         showingId = id;
         answer = onAnswer;
         deadline = Time.unscaledTime + GroupTalkHost.AnswerSeconds;
+        bubble = !vote && starter != 0UL && Puppet.AnimOf(starter) != null;
+        if (bubble)
+        {
+            GroupTalkBubble.Show(starter, Clean(player), Clean(npc));
+            CoopLog.Log.Info("coop: group talk " + id + " offered over " + Clean(player) + "'s head");
+            return;
+        }
         try
         {
             menu = new CoopMenu("Co-op dialogue invite",Width,Height,invite:true);
@@ -70,6 +79,8 @@ internal static class GroupTalkPrompt
 
     public static void Close()
     {
+        GroupTalkBubble.Hide();
+        bubble = false;
         showingId = 0;
         answer = null;
         if (menu != null) menu.Remove();
@@ -93,6 +104,20 @@ internal static class GroupTalkPrompt
     {
         if (showingId == 0) return;
         float left = deadline - Time.unscaledTime;
+        if (bubble)
+        {
+            if (left <= 0)
+            {
+                Answer(false);
+                return;
+            }
+            GroupTalkBubble.Place(left);
+            // Only an offer that can be seen takes the keys.
+            if (!GroupTalkBubble.Visible || Typing()) return;
+            if (Input.GetKeyDown(KeyCode.Y)) Answer(true);
+            else if (Input.GetKeyDown(KeyCode.N)) Answer(false);
+            return;
+        }
         if (left <= 0 || menu == null || !menu.Alive)
         {
             Answer(false);
