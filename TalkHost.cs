@@ -61,6 +61,8 @@ internal static class TalkHost
         outbox.Clear();
     }
 
+    // Only the host's own talks end with its area. A guest talks in its own area, which the host's trip does not touch
+    // (an NPC's key names its area): ending those cut guests off mid-sentence, with the quest step a line short.
     public static void OnSceneChanged()
     {
         try
@@ -69,16 +71,22 @@ internal static class TalkHost
             for (int i = 0; i < keys.Count; i++)
             {
                 Held held;
-                if (!locks.TryGetValue(keys[i], out held)) continue;
-                if (!held.HostOwned) Session.Send(held.Holder, TalkWire.Channel, TalkWire.Revoke(keys[i]), true);
-                Release(keys[i]);
+                if (locks.TryGetValue(keys[i], out held) && held.HostOwned) Release(keys[i]);
             }
+            if (locks.Count > 0) CoopLog.Log.Info("coop: the host changed area, " + locks.Count + " guest talk(s) go on");
         }
         catch (Exception e)
         {
             CoopLog.Once("TalkHost.OnSceneChanged", e);
         }
-        locks.Clear();
+    }
+
+    // The guest who is talking to this NPC now, or 0.
+    public static ulong GuestTalking(string npc)
+    {
+        if (!Active || npc == null) return 0UL;
+        Held held;
+        return locks.TryGetValue(npc, out held) && !held.HostOwned && Session.Peers.Contains(held.Holder) ? held.Holder : 0UL;
     }
 
     // The host pressed interact on this NPC (its own talks start from here; NPCs that walk up do not).

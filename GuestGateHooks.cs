@@ -197,6 +197,14 @@ internal static class GuestGateHooks
         if (TalkErrand.Take(__instance, "")) return false;
         if (Session.IsHost) TalkHost.NoteInteract(TalkWire.NpcKey(__instance));
         if (!GroupTalkClient.Gate(__instance)) return false;
+        // A guest is mid-conversation with them: cutting in would end it a line short of its quest step.
+        ulong guest = Session.IsHost ? TalkHost.GuestTalking(TalkWire.NpcKey(__instance)) : 0UL;
+        if (guest != 0UL)
+        {
+            CoopLog.Log.Info("coop: the host waits, " + Session.DisplayName(guest) + " is talking to " + __instance.name);
+            CoopNotice.Show("talk|busy", Session.DisplayName(guest) + " is talking to them, wait until they finish", 3f);
+            return false;
+        }
         if (!GuestSession.InHostWorld) return Pass(GuestGate.KindDialogue, false);
         try
         {
