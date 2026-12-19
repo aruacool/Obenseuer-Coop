@@ -332,6 +332,16 @@ class GameChecks
         Check(game.GetType("Sleep").GetMethod("Use", All, null, Type.EmptyTypes, null) != null && game.GetType("WaitingController").GetProperty("IsSleeping", All) != null, "a bed in use and a sleeping player can be told");
         Has("InteractableChair", "cameraPosition", null);
         Bells(game, mod);
+        // A guest's renovation is found on the host through the tenement's own renovation groups.
+        Type groupType = game.GetType("TenementUpgradeGroup");
+        Has("TenementUpgradeGroup", "updateGroup", game.GetType("TenementUpgrade").MakeArrayType());
+        Has("TenementApartment", "type", game.GetType("TenementApartmentType"));
+        foreach (string owner in new[] { "TenementApartmentType", "TenementGeneral" })
+        {
+            int groups = 0;
+            foreach (FieldInfo field in game.GetType(owner).GetFields(All)) if (field.FieldType == groupType) groups++;
+            Check(groups >= 5, owner + " still lists its renovations in groups (" + groups + ")");
+        }
         // The Mods window opens from the Esc menu instead of a Tab menu tab; the join screen measures its steps.
         Assembly core = Assembly.Load("ObenseuerCore");
         Type tab = core.GetType("ObenseuerCore.ModMenuTab"), window = core.GetType("ObenseuerCore.ModMenuWindow");

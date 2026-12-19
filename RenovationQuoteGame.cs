@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using ObenseuerCore;
 using UnityEngine;
 
@@ -37,7 +38,7 @@ internal static class RenovationQuoteGame
             string upgradeId = target.Substring(slash + 1);
             TenementApartment apartment = number == 0 ? null : controller.GetApartmentFromNumber(number);
             if (number != 0 && (apartment == null || apartment.type == null)) { why = "the host has no apartment " + number; return false; }
-            TenementUpgrade upgrade = FindUpgrade(upgradeId);
+            TenementUpgrade upgrade = FindUpgrade(controller, apartment, upgradeId);
             TenementContractor contractor = FindContractor(contractorId);
             if (upgrade == null) { why = "the host's game does not know the renovation " + upgradeId; return false; }
             if (contractor == null) { why = "the host's game could not load the contractor " + contractorId; return false; }
@@ -85,7 +86,33 @@ internal static class RenovationQuoteGame
         }
     }
 
-    internal static TenementUpgrade FindUpgrade(string id)
+    // The renovation as the tenement itself lists it: the groups of the apartment's type, or of the building for
+    // number 0, the way the framework's renovation list finds them. A guest asks from wherever its contractor is,
+    // so the asset need not be loaded on the host, and a loaded copy can exist twice.
+    internal static TenementUpgrade FindUpgrade(TenementController controller, TenementApartment apartment, string id)
+    {
+        if (string.IsNullOrEmpty(id) || controller == null) return null;
+        object owner = apartment == null ? (object)controller.general : apartment.type;
+        TenementUpgrade found = null;
+        if (owner != null)
+        {
+            foreach (FieldInfo field in owner.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (field.FieldType != typeof(TenementUpgradeGroup)) continue;
+                TenementUpgradeGroup group = field.GetValue(owner) as TenementUpgradeGroup;
+                if (group == null || group.updateGroup == null) continue;
+                foreach (TenementUpgrade upgrade in group.updateGroup)
+                {
+                    if (upgrade == null || upgrade.Id != id) continue;
+                    if (found != null && found != upgrade) return null;
+                    found = upgrade;
+                }
+            }
+        }
+        return found ?? FindLoaded(id);
+    }
+
+    private static TenementUpgrade FindLoaded(string id)
     {
         TenementUpgrade found = null;
         foreach (TenementUpgrade upgrade in Resources.FindObjectsOfTypeAll<TenementUpgrade>())

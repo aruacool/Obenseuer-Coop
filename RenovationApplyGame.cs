@@ -18,9 +18,9 @@ internal static class RenovationApplyGame
         int slash = target.IndexOf('/');
         int number;
         if (controller == null || slash <= 0 || !int.TryParse(target.Substring(0, slash), NumberStyles.None, CultureInfo.InvariantCulture, out number)) return RenovationApplyOutcome.Refused;
-        TenementUpgrade upgrade = RenovationQuoteGame.FindUpgrade(target.Substring(slash + 1));
-        TenementContractor contractor = RenovationQuoteGame.FindContractor(contractorId);
         TenementApartment apartment = number == 0 ? null : controller.GetApartmentFromNumber(number);
+        TenementUpgrade upgrade = RenovationQuoteGame.FindUpgrade(controller, apartment, target.Substring(slash + 1));
+        TenementContractor contractor = RenovationQuoteGame.FindContractor(contractorId);
         if (upgrade == null || contractor == null || (number != 0 && apartment == null) || controller.completeUpgradesInstantly) return RenovationApplyOutcome.Refused;
         TenementUpgradeProgress progress = final ? FindProgress(controller, apartment, upgrade, number) : null;
         if (final && progress == null) return RenovationApplyOutcome.Refused;
