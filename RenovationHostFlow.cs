@@ -54,7 +54,12 @@ internal static class RenovationHostFlow
     {
         try
         {
-            if (!installed || !Session.IsHost || !Session.IsInLobby || !Session.Peers.Contains(peer) || message == null || message.Actor != peer || !EnsureLoaded()) return;
+            if (!installed || !Session.IsHost || !Session.IsInLobby || !Session.Peers.Contains(peer) || message == null || message.Actor != peer) return;
+            if (!EnsureLoaded())
+            {
+                if (message.Kind == "REQ") Refuse(peer, message, faulted ? "the host's renovation record is damaged, see the host's co-op log" : "the host's world is not ready for renovations (no save folder yet)");
+                return;
+            }
             if (message.Kind == "REQ") Request(peer, message);
             else if (message.Kind == "CANCEL") Cancel(peer, message);
             else if (message.Kind == "PAID") Paid(peer, message);
@@ -73,10 +78,17 @@ internal static class RenovationHostFlow
                 Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, false), true);
             return;
         }
-        string quote;
-        if (!RenovationQuoteGame.TryQuote(message.Id, peer, message.Target, message.Contractor, message.Final, out quote))
+        string quote, why;
+        bool wait;
+        if (!RenovationQuoteGame.TryQuote(message.Id, peer, message.Target, message.Contractor, message.Final, out quote, out why, out wait))
         {
-            Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, false), true);
+            // A save or an open menu passes by itself: the guest asks again every few seconds.
+            if (wait)
+            {
+                CoopLog.Once("renovation.wait." + message.Id, "coop: renovation request from " + Session.DisplayName(peer) + " waits: " + why);
+                return;
+            }
+            Refuse(peer, message, why);
             return;
         }
         string before = ledger.Serialize();
@@ -88,6 +100,13 @@ internal static class RenovationHostFlow
         if (!Persist(before)) return;
         CoopLog.Log.Info("coop: renovation " + message.Id + " reserved for guest " + peer + " (" + message.Target + (message.Final ? ", final payment" : "") + ")");
         Session.Send(peer, RenovationWire.Channel, quote, true);
+    }
+
+    private static void Refuse(ulong peer, RenovationMessage message, string why)
+    {
+        CoopLog.Log.Info("coop: renovation request " + message.Id + " from " + Session.DisplayName(peer) + " (" + message.Target + ") refused: " + why);
+        GuestGate.Notice("renovation-refused", Session.DisplayName(peer) + "'s renovation was refused: " + why);
+        Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, false, why), true);
     }
 
     private static void Cancel(ulong peer, RenovationMessage message)

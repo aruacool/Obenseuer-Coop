@@ -165,7 +165,10 @@ internal static class RenovationGuestFlow
                 {
                     if (charged != null) return;
                     Clear();
-                    GuestGate.Notice("renovation", "The host refused the renovation");
+                    // Its own kind: an answer right after "Asking the host" must not be held back with it.
+                    string why = string.IsNullOrEmpty(message.Reason) ? "" : ": " + message.Reason;
+                    CoopLog.Log.Info("coop: the host refused the renovation" + why);
+                    GuestGate.Notice("renovation-refused", "The host refused the renovation" + why);
                 }
                 else if (charged != null && RemoveJournal(charged))
                 {

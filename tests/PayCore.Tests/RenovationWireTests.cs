@@ -12,6 +12,9 @@ internal static class RenovationWireTests
         Check(RenovationWire.TryParse(RenovationWire.Quote(id, 42, 9, 12, items), out m) && m.Kind == "QUOTE" && m.Oc == 9 && m.RmTenths == 12 && m.Items.Count == 2, "quote round trip");
         Check(RenovationWire.TryParse(RenovationWire.Paid(id, 42, new string('a', 64)), out m) && m.Kind == "PAID", "paid round trip");
         Check(RenovationWire.TryParse(RenovationWire.Result(id, 42, false), out m) && m.Kind == "RESULT" && !m.Accepted, "result round trip");
+        Check(RenovationWire.TryParse(RenovationWire.Result(id, 42, false, "on the host this renovation is Locked"), out m) && m.Kind == "RESULT" && !m.Accepted && m.Reason == "on the host this renovation is Locked", "a refusal carries its reason");
+        Check(RenovationWire.TryParse(RenovationWire.Result(id, 42, true), out m) && m.Accepted && m.Reason == "", "an answer without a reason");
+        Check(!RenovationWire.TryParse(RenovationWire.Result(id, 42, false) + "|not base64!", out m), "a broken reason is refused");
         Check(!RenovationWire.TryParse("REN1|REQ|bad|42|YQ==|Yg==|0", out m), "bad id");
         Check(!RenovationWire.TryParse("REN1|REQ|" + id + "|0|YQ==|Yg==|0", out m), "bad actor");
         Check(!RenovationWire.TryParse("REN1|QUOTE|" + id + "|42|0|0|7:1,7:2", out m), "duplicate item");

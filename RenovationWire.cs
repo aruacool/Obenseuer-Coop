@@ -16,6 +16,8 @@ internal sealed class RenovationMessage
     public List<KeyValuePair<int, int>> Items;
     public string ProfileHash;
     public bool Accepted;
+    // Why the host refused, in words, or empty.
+    public string Reason = "";
 }
 
 internal static class RenovationCost
@@ -78,7 +80,15 @@ internal static class RenovationWire
 
     public static string Result(string id, ulong actor, bool accepted)
     {
-        return string.Format(Inv, "REN1|RESULT|{0}|{1}|{2}", id, actor, accepted ? 1 : 0);
+        return Result(id, actor, accepted, "");
+    }
+
+    public static string Result(string id, ulong actor, bool accepted, string reason)
+    {
+        string text = string.Format(Inv, "REN1|RESULT|{0}|{1}|{2}", id, actor, accepted ? 1 : 0);
+        if (string.IsNullOrEmpty(reason)) return text;
+        if (reason.Length > MaxText) reason = reason.Substring(0, MaxText);
+        return text + "|" + Encode(reason);
     }
 
     public static string Verified(string id, ulong actor) { return string.Format(Inv, "REN1|VERIFIED|{0}|{1}", id, actor); }
@@ -134,8 +144,15 @@ internal static class RenovationWire
         }
         else if (found.Kind == "RESULT")
         {
-            if (fields.Length != 5 || (fields[4] != "0" && fields[4] != "1")) return false;
+            if ((fields.Length != 5 && fields.Length != 6) || (fields[4] != "0" && fields[4] != "1")) return false;
             found.Accepted = fields[4] == "1";
+            if (fields.Length == 6)
+            {
+                try { found.Reason = Decode(fields[5]); }
+                catch (FormatException) { return false; }
+                catch (DecoderFallbackException) { return false; }
+                if (found.Reason.Length > MaxText) return false;
+            }
         }
         else return false;
         message = found;
