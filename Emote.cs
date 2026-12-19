@@ -18,19 +18,21 @@ internal static class Emote
         public float StartedAt;
         public float LastSeen;
         public bool NoBody;
+        public string Name;
     }
 
     private static readonly Dictionary<ulong, Dancer> dancers = new Dictionary<ulong, Dancer>();
     private static readonly List<ulong> gone = new List<ulong>();
     private static bool dancing;
+    private static string dance;
     private static float startedAt;
     private static float nextSend;
     private static Transform dancedAs;
     private static FigurePose own;
 
-    private static EmoteClip Clip()
+    private static EmoteClip Clip(string name)
     {
-        return FigureClips.Get(FigureClips.Twerk);
+        return FigureClips.Get(name);
     }
 
     internal static bool Dancing
@@ -64,12 +66,13 @@ internal static class Emote
                 CoopChat.Note(no);
                 return;
             }
+            dance = EmoteWire.Pick(dance, UnityEngine.Random.value);
             dancing = true;
             startedAt = Time.unscaledTime;
             nextSend = 0f;
             dancedAs = GameRefs.LocalPlayer;
             bool seen = EmoteView.Begin();
-            CoopLog.Log.Info("emote: you started to twerk, " + (seen ? "the camera goes behind you" : "no camera to move"));
+            CoopLog.Log.Info("emote: you started to twerk (" + dance + "), " + (seen ? "the camera goes behind you" : "no camera to move"));
         }
         catch (Exception e)
         {
@@ -80,7 +83,10 @@ internal static class Emote
     private static string WhyNot()
     {
         if (!Session.IsInLobby) return "You can only dance in a co-op lobby.";
-        if (Clip() == null) return "The dance could not be loaded, see the co-op log.";
+        foreach (string name in EmoteWire.Twerks)
+        {
+            if (Clip(name) == null) return "The dance could not be loaded, see the co-op log.";
+        }
         if (GameRefs.LocalPlayer == null || !GameRefs.BodyReady) return "You cannot dance right now.";
         if (InteractableChair.PlayerIsSitting || BedHold.Holding) return "Stand up first.";
         return Busy() ? "Stand still on the ground first." : null;
@@ -120,8 +126,13 @@ internal static class Emote
         Dancer d;
         if (!dancers.TryGetValue(from, out d))
         {
-            dancers[from] = d = new Dancer { StartedAt = Time.unscaledTime - seconds };
-            CoopLog.Log.Info("emote: " + Session.DisplayName(from) + " started to twerk");
+            dancers[from] = d = new Dancer { StartedAt = Time.unscaledTime - seconds, Name = name };
+            CoopLog.Log.Info("emote: " + Session.DisplayName(from) + " started to twerk (" + name + ")");
+        }
+        else if (d.Name != name)
+        {
+            d.Name = name;
+            d.StartedAt = Time.unscaledTime - seconds;
         }
         // A late packet must not make the figure jump: only a real difference moves the dance.
         if (Mathf.Abs(Time.unscaledTime - seconds - d.StartedAt) > MaxDrift) d.StartedAt = Time.unscaledTime - seconds;
@@ -155,8 +166,9 @@ internal static class Emote
                     continue;
                 }
                 Animator anim = Puppet.AnimOf(pair.Key);
-                if (anim == null || d.NoBody || Clip() == null) continue;
-                FigurePose pose = FigurePose.Play(anim, FigurePose.Layer.Emote, Clip(), now - d.StartedAt);
+                EmoteClip clip = Clip(d.Name);
+                if (anim == null || d.NoBody || clip == null) continue;
+                FigurePose pose = FigurePose.Play(anim, FigurePose.Layer.Emote, clip, now - d.StartedAt);
                 if (pose == null)
                 {
                     d.NoBody = true;
@@ -192,11 +204,11 @@ internal static class Emote
         float seconds = Time.unscaledTime - startedAt;
         EmoteView.ShowDouble();
         Animator body = EmoteView.Active ? EmoteView.Double : GameRefs.LocalAnimator;
-        if (own == null && body != null && body.isActiveAndEnabled) own = FigurePose.Play(body, FigurePose.Layer.Emote, Clip(), seconds);
-        if (Plugin.MirrorOn) Handle(MirrorId, EmoteWire.Twerk, seconds);
+        if (own == null && body != null && body.isActiveAndEnabled) own = FigurePose.Play(body, FigurePose.Layer.Emote, Clip(dance), seconds);
+        if (Plugin.MirrorOn) Handle(MirrorId, dance, seconds);
         if (Time.unscaledTime < nextSend) return;
         bool first = nextSend == 0f;
         nextSend = Time.unscaledTime + Resend;
-        Session.SendAll(HeldSync.Channel, EmoteWire.Dance(EmoteWire.Twerk, seconds), first);
+        Session.SendAll(HeldSync.Channel, EmoteWire.Dance(dance, seconds), first);
     }
 }

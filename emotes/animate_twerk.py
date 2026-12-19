@@ -1,16 +1,25 @@
-"""The twerk emote, authored with Codex (GPT-6.3 Astra). Writes twerk.json; pack_emote.py turns that into twerk.emote."""
+"""The three /twerk dances (classic turbo, chicken wiggle, lasso), authored with Codex (GPT-6.3 Astra).
+Writes twerk_a/b/c.json; pack_emote.py turns each into its .emote. Run next to kit.py, rig.json and body.npz."""
 from kit import *
 import kit
-FPS, BEAT, COUNT = 30,15,120
-HITS = [0,15,30,45,60,67,75,82,90,105,120]
-ACCENTS = [1,.91,1,1,.82,.69,.83,.72,1.06,.93,1]
-TILT, SNAP, LEAN = 21,34,39
-LOW, BOUNCE, BACK, KICK = .621,.058,-.264,.054
-SWAY, ROLL, TWIST = .064,8,6
-STANCE, TOE, POLE = .269,26,.59
-GRIP, BANK, CURL = .157,.64,3
-WRIST={-1:.102,1:.110}
-LOOK_FRAME, LOOK_WIDTH, LOOK_ANGLE = 43,10,39
+from pathlib import Path
+
+FPS, COUNT = 30,120
+# Peak frames, including the next loop's first peak.
+HITS = {'a':[0,9,18,24,30,36,45,54,60,66,72,93,102,108,114,120],
+        'b':list(range(0,121,10)),
+        'c':[0,9,18,27,36,45,54,60,75,84,93,102,111,120]}
+FREEZE, HOLD = 60,15
+LAPS = 5
+TILT,SNAP = 6,68
+LOW,BOUNCE,BACK,KICK = .575,.120,-.245,.066
+STANCE,TOE,POLE = .295,26,.65
+SWAY = dict(a=.045,b=.084,c=.048)
+GRIP,BANK,CURL=.157,.64,3
+WRIST={-1:.105,1:.113}
+LOLL, NOD, LOOK = 21,19,70
+FLAP, WING = .74,.32
+RADIUS, REACH = .143,.39
 X,Y,Z=np.eye(3)
 norm=np.linalg.norm
 def unit(v): return v/norm(v)
@@ -36,32 +45,51 @@ def solve(a,b,c,start,end,pole):
     return mid,mid-start,end-mid
 
 def ease(x): return x*x*(3-2*x)
-def pulse(t):
-    t%=COUNT
-    i=np.searchsorted(HITS,t,side='right')-1
-    u=(t-HITS[i])/(HITS[i+1]-HITS[i])
-    if u<.68: return ACCENTS[i]*(1-ease(u/.68))
-    return ACCENTS[i+1]*ease((u-.68)/.32)
-def pose(t,debug=False):
-    hit=pulse(t)
-    lift=pulse(t-.28)
-    phase=np.pi*t/BEAT
-    sway=np.cos(phase)*(.19+.81*np.cos(np.pi*(t-37.5)/COUNT)**12)
-    glance=np.exp(-((t-LOOK_FRAME)/LOOK_WIDTH)**2)
-    root=np.array([SWAY*sway,LOW+BOUNCE*lift,BACK-KICK*hit])
+
+def pose(t,kind):
+    t=t%COUNT
+    time=t
+    if kind=='c':
+        time=t-np.clip(t-FREEZE,0,HOLD)
+    hits=HITS[kind]
+    j=np.searchsorted(hits,t,side='right')-1
+    u=(t-hits[j])/(hits[j+1]-hits[j])
+    # Shorter attack than recovery. Keep the surprise pose absolutely still.
+    hit=1-ease(u/.56) if u<.56 else ease((u-.56)/.44)
+    if kind=='c' and FREEZE<=t<=FREEZE+HOLD: hit=1.
+    phase=2*np.pi*time/(COUNT-HOLD if kind=='c' else COUNT)
+    flap=surprise=0.
+    if kind=='a':
+        sway=np.sin(phase*4)
+        neck=turn(8,9*np.sin(phase),6*np.cos(phase))
+        head=turn(-13+5*np.cos(phase*2),23*np.sin(phase),LOLL*np.cos(phase))
+    elif kind=='b':
+        sway=np.sin(6*phase)
+        flap=np.cos(6*phase)
+        bob=np.sin(12*phase-.6)
+        neck=turn(26+NOD*bob,6*sway)
+        head=turn(4-11*bob,18*sway,-9*sway)
+    else:
+        sway=np.sin(3*phase)
+        surprise=ease(max(0,1-abs(time-FREEZE)/8))
+        neck=turn(16+16*surprise,-32*surprise)
+        head=turn(-6+31*surprise,-LOOK*surprise+12*np.sin(phase),-18*surprise)
+    root=np.array([SWAY[kind]*sway,LOW+BOUNCE*hit,BACK-KICK*hit])
     off=root-P[140]
-    D={140:turn(TILT+SNAP*hit,TWIST*sway,ROLL*sway),
-       145:turn(49-6*hit,3*sway,3*sway),
-       146:turn(48-3*lift,-3*sway,-3*sway),
-       147:turn(LEAN-2*lift,-5*sway,-4*sway),
-       211:turn(18,17*glance),212:turn(4,LOOK_ANGLE*glance-4*sway)}
+    D={140:turn(TILT+SNAP*hit,7*sway,8*sway),
+       145:turn(51-9*hit,3*sway,3*sway),
+       146:turn(51-6*hit,-3*sway,-3*sway),
+       147:turn(42-3*hit+5*flap,-6*sway-10*surprise,-5*sway),
+       211:neck,212:head}
     shoulder=root.copy()
     for a,b in [(140,145),(145,146),(146,147)]:
         shoulder+=qrot(D[a],P[b]-P[a])
     for s,l,r in [(-1,323,153),(1,330,181)]:
         hip=root+qrot(D[140],P[l]-P[140])
         ankle=np.array([s*STANCE,P[l+2,1],-.045])
-        k,u,v=solve(l,l+1,l+2,hip,ankle,[s*POLE,0,1])
+        # Center the right boot skin deformation around rest height.
+        if kind=="b" and s==1: ankle[1]+=.00005
+        k,u,v=solve(l,l+1,l+2,hip,ankle,[s*(POLE+FLAP*flap),0,1])
         side=s*X
         hinge=np.cross(u,v)
         D[l]=align(P[l+1]-P[l],X,u,hinge)
@@ -69,8 +97,19 @@ def pose(t,debug=False):
         toe=P[l+5]-P[l+2]
         D[l+2]=turn(0,s*TOE-np.degrees(np.arctan2(toe[0],toe[2])))
         D[l+5]=D[l+2]
-        D[r-1]=qmul(D[147],turn(0,-s*9))
+        D[r-1]=qmul(D[147],turn(0,-s*20,s*5))
         arm=shoulder+qrot(D[147],P[r-1]-P[147])+qrot(D[r-1],P[r]-P[r-1])
+        if kind=='c' and s==1:
+            angle=LAPS*phase
+            D[r-1]=turn(15,24,44)
+            arm=shoulder+qrot(D[147],P[r-1]-P[147])+qrot(D[r-1],P[r]-P[r-1])
+            radial=X*np.cos(angle)+Z*np.sin(angle)
+            wrist=arm+.05*X+REACH*Y+RADIUS*radial
+            elbow,f,g=solve(r,r+1,r+2,arm,wrist,X-.35*Z)
+            D[r]=align(P[r+1]-P[r],X,f,-np.cross(f,g))
+            D[r+1]=align(P[r+2]-P[r+1],X,g,-np.cross(f,g))
+            D[r+2]=qmul(qfromto(g,unit(g)+.38*radial),D[r+1])
+            continue
         line=unit(u)
         out=Y+BANK*side
         n=unit(out-line*(line@out))
@@ -78,10 +117,10 @@ def pose(t,debug=False):
         line=unit(line-.30*s*np.cross(n,line))
         finger=line*np.cos(np.radians(CURL))-n*np.sin(np.radians(CURL))
         D[r+2]=align(P[r+13]-P[r+2],side,finger,n)
-        elbow,f,g=solve(r,r+1,r+2,arm,wrist,side-.65*Z)
+        elbow,f,g=solve(r,r+1,r+2,arm,wrist,side+((-.55 if kind=="b" else -.63)-WING*flap)*Z)
         D[r]=align(P[r+1]-P[r],X,f,-np.cross(f,g))
         D[r+1]=align(P[r+2]-P[r+1],side,g,qrot(D[r+2],side))
-        if debug: print(s,*[p.round(3) for p in [hip,k,arm,elbow,wrist]])
+
     rot=[]
     for i in ids:
         parent=BONES[i]['parent']
@@ -89,10 +128,6 @@ def pose(t,debug=False):
         delta=qmul(qinv(D.get(parent,[0,0,0,1])),D[i])
         rot.append(unit(qmul(qmul(qinv(Q[BONES[i]['parent']]),delta),Q[i])))
     return dict(zip(names,rot)),off
-def preview():
-    for t,y in [(0,90),(10,90),(30,0),(45,145),(75,180)]:
-        render(*pose(t,True),yaw=y,size=620).crop((55,80,565,600)).save(f'p{t}.png')
-
 mesh=kit._B
 owner=mesh['bone'][np.arange(len(mesh['bone'])),mesh['weight'].argmax(1)]
 def gap(points,tri,n):
@@ -121,64 +156,120 @@ def contacts(p,m):
         tri=mesh['tri']
         yield min(gap(m[hand],m[tri[leg[tri].all(1)]],n),gap(m[leg],m[tri[hand[tri].all(1)]],-n))*1000
 
-def check():
-    clip,frames=load_clip('twerk.json')
-    assert clip['bones']==names and len(frames)==COUNT
-    qs=np.array([frame['rot'] for frame in clip['frames']])
-    dots=(qs*np.roll(qs,1,0)).sum(2)
-    steps=2*np.degrees(np.arccos(dots.clip(-1,1)))
-    err=abs(norm(qs,axis=2)-1).max()
-    print('seam, internal, dot, norm error',steps[0].max(),steps[1:].max(),dots.min(),err)
-    assert dots.min()>0 and err<1e-10 and steps[0].max()<=steps[1:].max()
-    pos=[]; clear=[]; soles=[]; angles=[]
-    rest=skin()
-    for f in frames:
-        p=fk(*f)[0]
-        pos.append(p)
-        m=skin(*f)
-        clear.append(list(contacts(p,m)))
-        for i in (325,332):
-            mask=(owner>=i)&(owner<=i+3)
-            soles.append([a[mask,1].min()*1000 for a in (rest,m)])
-        angles.append([np.degrees(np.arccos(unit(p[b]-p[b-1])@unit(p[b+1]-p[b]))) for b in (324,331,154,182)])
-    pos=np.array(pos)
-    drift=1000*norm(pos[:,[325,332]]-pos[0,[325,332]],axis=2).max(0)
-    dist=norm(pos[:,ids]-np.roll(pos[:,ids],1,0),axis=2)*1000
-    print('joint mm seam/internal',dist[0].max(),dist[1:].max())
-    print('ankle drift mm',drift,'sole error mm',np.max(np.abs(np.diff(soles,axis=1))))
-    for label,v in [('sole rest/posed mm',soles),('gap mm',clear),('flex degrees',angles),('head m',pos[:,212])]:
-        print(label,np.min(v,0),np.max(v,0))
-    assert drift.max()<5 and np.max(np.abs(np.diff(soles,axis=1)))<.25
-    assert np.min(clear)>0 and np.max(clear)<30 and np.min(angles)>0
 
-def build():
+def write(kind):
     frames=[]
     for t in range(COUNT):
-        local,offset=pose(t)
+        local,offset=pose(t,kind)
         q=np.array(list(local.values()))
         if frames:
             q[(q*prev).sum(1)<0]*=-1
         prev=q
         frames.append(dict(hips=offset.tolist(),rot=q.tolist()))
-    with open('twerk.json','w') as file:
-        json.dump(dict(fps=FPS,bones=names,frames=frames),file,separators=(',',':'))
-    check()
-    sheet('twerk.json','sheet.png',count=11,size=210)
-    gif('twerk.json','twerk.gif',size=390,step=1)
-    # GIF stores centiseconds. Alternate delays to keep the four-second phrase.
-    from pathlib import Path
-    path=Path('twerk.gif')
-    data=bytearray(path.read_bytes())
-    cursor=0
-    for i in range(COUNT):
-        cursor=data.index(b'\x21\xf9\x04',cursor)+4
-        data[cursor:cursor+2]=(round((i+1)*100/FPS)-round(i*100/FPS)).to_bytes(2,'little')
-    path.write_bytes(data)
-    with Image.open(path) as im:
-        assert im.n_frames==COUNT
-        for i in range(COUNT):
+    path='twerk_'+kind+'.json'
+    Path(path).write_text(json.dumps(dict(fps=FPS,loop=True,bones=names,frames=frames),separators=(',',':')))
+    return path
+
+def preview(kind):
+    stem='twerk_'+kind
+    _,frames=load_clip(stem+'.json')
+    picks={'a':[0,5,23,36,52,72,84,109],'b':[0,3,5,8,10,13,15,18],
+           'c':[0,5,11,16,54,60,80,99]}[kind]
+    sheet=Image.new('RGB',(280*len(picks),280*4))
+    for row,yaw in enumerate((0,90,180,145)):
+        for col,i in enumerate(picks):
+            sheet.paste(render(*frames[i],yaw=yaw,size=280,text=f'f{i}   {yaw} deg'),(280*col,280*row))
+    sheet.save(stem+'_sheet.png')
+    ims=[]
+    for f in frames:
+        im=Image.new('RGB',(800,400))
+        for i,w in enumerate((145,90)):
+            im.paste(render(*f,yaw=w,size=400),(400*i,0))
+        ims.append(im)
+    delays=(10*np.diff(np.rint(np.arange(COUNT+1)*100/FPS))).astype(int).tolist()
+    ims[0].save(stem+'.gif',save_all=True,append_images=ims[1:],duration=delays,loop=0,optimize=False)
+    with Image.open(stem+'.gif') as im:
+        total=0
+        for i in range(im.n_frames):
             im.seek(i)
             im.load()
+            total+=im.info['duration']
+        print(stem,im.n_frames,total)
+        assert total==4000 and im.info['loop']==0
+
+def pierces(a,b):
+    # Moller-Trumbore, three edges of each candidate triangle.
+    u,v,w=b.transpose(1,0,2)
+    e,h=v-u,w-u
+    for j in range(3):
+        d=a[:,(j+1)%3]-a[:,j]
+        t=a[:,j]-u
+        p=np.cross(d,h)
+        q=np.cross(t,e)
+        dot=lambda x,y:np.einsum('ij,ij->i',x,y)
+        det=dot(e,p)
+        inv=np.divide(1.,det,out=np.zeros_like(det),where=abs(det)>1e-13)
+        x,y,z=dot(t,p)*inv,dot(d,q)*inv,dot(h,q)*inv
+        if np.any((x>=0)&(y>=0)&(x+y<=1)&(z>0)&(z<1)): return True
+    return False
+
+tri=mesh['tri']
+def faces(mask):return tri[mask[tri].all(1)]
+arms=faces(((owner>=153)&(owner<=178))|((owner>=181)&(owner<=206)))
+body=faces((owner<152)|(owner>=208))
+def collision(m):
+    return any(intersects(m[part],m[body]) for part in (arms[owner[arms[:,0]]<180],arms[owner[arms[:,0]]>=180]))
+def intersects(a,b):
+    def trim(a,b):
+        return a[((a.max(1)>=b.min((0,1)))&(a.min(1)<=b.max((0,1)))).all(1)]
+    b=trim(b,a)
+    if not len(b):return False
+    a=trim(a,b)
+    lo,hi=b.min(1),b.max(1)
+    for chunk in np.array_split(a,1+len(a)//160):
+        l,r=chunk.min(1),chunk.max(1)
+        overlap=lambda j:(r[:,None,j]>=lo[:,j])&(l[:,None,j]<=hi[:,j])
+        i,j=np.where(overlap(0)&overlap(1)&overlap(2))
+        if len(i) and (pierces(chunk[i],b[j]) or pierces(b[j],chunk[i])):return True
+    return False
+
+def check(kind):
+    c,fs=load_clip('twerk_'+kind+'.json')
+    assert c['bones']==names and len(fs)==COUNT and c['fps']==FPS and c['loop']
+    if kind=='c':assert all(f==c['frames'][FREEZE] for f in c['frames'][FREEZE:FREEZE+HOLD+1])
+    q=np.array([f['rot'] for f in c['frames']])
+    dots=(q*np.roll(q,1,0)).sum(2)
+    assert dots.min()>0 and abs(norm(q,axis=2)-1).max()<1e-10
+    steps=2*np.degrees(np.arccos(dots.clip(-1,1)))
+    pos=[]; gaps=[]; soles=[]; bends=[]; pitch=[]; collisions=[]
+    rest=skin()
+    for t,f in enumerate(fs):
+        p,r,_=fk(*f)
+        pos.append(p)
+        d=qmat(qmul(r[140],qinv(Q[140])))
+        pitch.append(np.degrees(np.arctan2(d[2,1]*d[0,0]-d[0,1]*d[2,0],
+                                            d[2,2]*d[0,0]-d[0,2]*d[2,0])))
+        m=skin(*f)
+        if collision(m): collisions.append(t)
+        gaps.append(list(contacts(p,m))[:1 if kind=='c' else 2])
+        for i in (325,332):
+            mask=(owner>=i)&(owner<=i+3)
+            soles.append([a[mask,1].min()*1000 for a in (rest,m)])
+        bends.append([np.degrees(np.arccos(unit(p[b]-p[b-1])@unit(p[b+1]-p[b]))) for b in (324,331,154,182)])
+    pos=np.array(pos)
+    drift=1000*norm(pos[:,[325,332]]-pos[0,[325,332]],axis=2).max(0)
+    dist=norm(pos[:,ids]-np.roll(pos[:,ids],1,0),axis=2)*1000
+    sole=np.max(np.abs(np.diff(soles,axis=1)))
+    print(kind,'crossings',collisions,'ankle mm',drift,'sole error',sole)
+    for a in (steps,dist):print('seam, internal',a[0].max(),a[1:].max())
+    for label,v in [('sole',soles),('gaps',gaps),('flex',bends),('pitch',pitch),('height',pos[:,140,1]),('knee width',pos[:,331,0]-pos[:,324,0])]:
+        print(label,np.min(v,0),np.max(v,0))
+    assert drift.max()<5 and sole<.25 and not collisions
+    assert np.min(gaps)>0 and np.max(gaps)<30 and np.min(bends)>0
+    assert all(a[0].max()<=a[1:].max()+1e-6 for a in (steps,dist))
 
 if __name__=='__main__':
-    build()
+    for kind in 'abc':
+        write(kind)
+        check(kind)
+        preview(kind)

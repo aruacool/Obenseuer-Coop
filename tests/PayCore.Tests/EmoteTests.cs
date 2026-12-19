@@ -7,13 +7,25 @@ internal static class EmoteTests
     {
         string name;
         float at;
-        Assert(EmoteWire.Parse(EmoteWire.Dance(EmoteWire.Twerk, 12.34f), out name, out at) && name == "twerk" && Math.Abs(at - 12.34f) < 0.001f, "a dance round-trips");
+        foreach (string dance in EmoteWire.Twerks)
+            Assert(EmoteWire.Parse(EmoteWire.Dance(dance, 12.34f), out name, out at) && name == dance && Math.Abs(at - 12.34f) < 0.001f, "a dance round-trips: " + dance);
+        foreach (double roll in new[] { 0.0, 0.2, 0.34, 0.5, 0.67, 0.99, 0.999999 })
+        {
+            Assert(Array.IndexOf(EmoteWire.Twerks, EmoteWire.Pick(null, roll)) >= 0, "a first dance is one of the three");
+            foreach (string last in EmoteWire.Twerks) Assert(EmoteWire.Pick(last, roll) != last && Array.IndexOf(EmoteWire.Twerks, EmoteWire.Pick(last, roll)) >= 0, "the next dance is another one");
+        }
+        Assert(EmoteWire.Pick(null, 0.0) == "twerk_a" && EmoteWire.Pick(null, 0.5) == "twerk_b" && EmoteWire.Pick(null, 0.99) == "twerk_c", "each dance can come first");
+        Assert(EmoteWire.Pick("twerk_b", 0.0) == "twerk_a" && EmoteWire.Pick("twerk_b", 0.9) == "twerk_c", "and each can follow");
         Assert(EmoteWire.Parse(EmoteWire.Stop(), out name, out at) && name == null, "a stop round-trips");
-        foreach (string bad in new[] { null, "", "EMO|", "EMO|twerk", "EMO|other|1", "EMO|twerk|-1", "EMO|twerk|NaN", "EMO|twerk|1e9", "EMO|twerk|99999999", "EMO|twerk|1|2", "SMK|1" })
+        foreach (string bad in new[] { null, "", "EMO|", "EMO|twerk", "EMO|other|1", "EMO|twerk|-1", "EMO|twerk|NaN", "EMO|twerk|1e9", "EMO|twerk|1", "EMO|twerk_d|1", "EMO|twerk|99999999", "EMO|twerk|1|2", "SMK|1" })
             Assert(!EmoteWire.Parse(bad, out name, out at), "refused: " + bad);
 
-        EmoteClip clip = Smooth("twerk", 22, true);
-        Assert(clip.Bones[0] == "spine", "the hips first");
+        EmoteClip clip = null;
+        foreach (string dance in EmoteWire.Twerks)
+        {
+            clip = Smooth(dance, 22, true);
+            Assert(clip.Bones[0] == "spine", "the hips first");
+        }
         Smooth("sit", 22, true);
         EmoteClip sleep = Smooth("sleep", 22, true), arm = Smooth("sleep_arm", 3, true);
         Assert(sleep.Bones[0] == "spine" && sleep.Frames == arm.Frames && sleep.Fps == arm.Fps, "the arm over a friend keeps time with the sleeper");
@@ -64,7 +76,8 @@ internal static class EmoteTests
             else hipsInside = Math.Max(hipsInside, Math.Sqrt(move));
         }
         Assert(!loops || seam <= inside + 1e-4 && hipsSeam <= hipsInside + 1e-5, name + " closes without a jump");
-        Assert(inside < (loops ? 0.7 : 1.4), "no bone of " + name + " snaps: " + inside);
+        // A real glitch (a bone flipping round) is far beyond this; the dances snap up to about 41 degrees in a frame on purpose.
+        Assert(inside < (loops ? 0.75 : 1.4), "no bone of " + name + " snaps: " + inside);
         return clip;
     }
 

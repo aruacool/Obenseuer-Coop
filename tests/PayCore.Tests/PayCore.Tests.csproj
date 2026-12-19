@@ -64,7 +64,9 @@
     <Compile Include="../../JoinRule.cs" />
     <Compile Include="../../EmoteWire.cs" />
     <Compile Include="../../EmoteClip.cs" />
-    <EmbeddedResource Include="../../emotes/twerk.emote" LogicalName="twerk.emote" />
+    <EmbeddedResource Include="../../emotes/twerk_a.emote" LogicalName="twerk_a.emote" />
+    <EmbeddedResource Include="../../emotes/twerk_b.emote" LogicalName="twerk_b.emote" />
+    <EmbeddedResource Include="../../emotes/twerk_c.emote" LogicalName="twerk_c.emote" />
     <EmbeddedResource Include="../../emotes/sit.emote" LogicalName="sit.emote" />
     <EmbeddedResource Include="../../emotes/guitar_hold.emote" LogicalName="guitar_hold.emote" />
     <EmbeddedResource Include="../../emotes/guitar_play.emote" LogicalName="guitar_play.emote" />
