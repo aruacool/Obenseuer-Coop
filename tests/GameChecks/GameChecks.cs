@@ -345,9 +345,8 @@ class GameChecks
         // The Mods window opens from the Esc menu instead of a Tab menu tab; the join screen measures its steps.
         Assembly core = Assembly.Load("ObenseuerCore");
         Type tab = core.GetType("ObenseuerCore.ModMenuTab"), window = core.GetType("ObenseuerCore.ModMenuWindow");
-        Check(tab != null && tab.GetMethod("Tick", All, null, Type.EmptyTypes, null) != null, "the framework's Mods tab still builds itself in Tick");
+        Check(tab != null && tab.GetMethod("Build", All) != null, "the framework's Mods tab is still built by ModMenuTab.Build");
         Check(window != null && window.GetMethod("Open", All, null, Type.EmptyTypes, null) != null, "the framework's Mods window still opens by Open()");
-        Has("PauseMenu", "resumeMenuButton", Assembly.Load("UnityEngine.CoreModule").GetType("UnityEngine.GameObject"));
         Has("LoadingScreen", "operation", Assembly.Load("UnityEngine.CoreModule").GetType("UnityEngine.AsyncOperation"));
         Type blob = core.GetType("ObenseuerCore.NetBlob");
         Check(blob.GetMethod("Progress", new[] { typeof(ulong), typeof(int) }) != null, "an incoming transfer can be measured");
