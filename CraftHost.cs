@@ -362,6 +362,11 @@ internal static partial class CraftHost
             if (!dirty.Contains(key)) dirty.Add(key);
             return;
         }
+        if (!BlobBudget.Room)
+        {
+            if (!dirty.Contains(key)) dirty.Add(key);
+            return;
+        }
         pushedAt[key] = now;
         dirty.Remove(key);
         SendState(scene, storage, key, progress, Session.PeersInArea(scene));

@@ -94,12 +94,32 @@ internal static class RenovationHostFlow
         string before = ledger.Serialize();
         if (!ledger.Reserve(message.Id, peer, message.Target, message.Contractor, message.Final, quote))
         {
-            Session.Send(peer, RenovationWire.Channel, RenovationWire.Result(message.Id, peer, false), true);
+            Refuse(peer, message, Busy());
             return;
         }
         if (!Persist(before)) return;
         CoopLog.Log.Info("coop: renovation " + message.Id + " reserved for guest " + peer + " (" + message.Target + (message.Final ? ", final payment" : "") + ")");
         Session.Send(peer, RenovationWire.Channel, quote, true);
+    }
+
+    // Renovations go one at a time: say which one is still open and what it waits for.
+    private static string Busy()
+    {
+        List<RenovationRecord> open = ledger.Pending();
+        if (open.Count == 0) return "the host's renovation record is full";
+        RenovationRecord first = open[0];
+        string who = first.Guest == Session.Me ? "the host" : Session.DisplayName(first.Guest);
+        string what = first.Target == null ? "another renovation" : "another renovation (" + Short(first.Target) + ", for " + who + ")";
+        if (first.Stage == RenovationStage.Reserved) return what + " is waiting for its payment; it is dropped after " + (int)StaleReserve + " s unpaid";
+        if (first.Stage == RenovationStage.Paid) return what + " is paid and starts once the host is in the tenement";
+        return what + " is under way and waits for the host to save";
+    }
+
+    private static string Short(string target)
+    {
+        int slash = target.LastIndexOf('/');
+        string name = slash >= 0 ? target.Substring(slash + 1) : target;
+        return name.EndsWith(".asset", StringComparison.Ordinal) ? name.Substring(0, name.Length - 6) : name;
     }
 
     private static void Refuse(ulong peer, RenovationMessage message, string why)
@@ -196,12 +216,32 @@ internal static class RenovationHostFlow
             if (TenementController.instance == null || !EnsureLoaded()) return;
             foreach (RenovationRecord record in ledger.Pending())
             {
-                if (record.Stage == RenovationStage.Reserved && !Session.Peers.Contains(record.Guest)) SettleAbsent(record);
+                if (record.Stage == RenovationStage.Reserved && (!Session.Peers.Contains(record.Guest) || Stale(record))) SettleAbsent(record);
                 else if (record.Stage == RenovationStage.Paid) Execute(record);
                 else if (record.Stage == RenovationStage.Executing && !executedThisLoad.Contains(record.Id)) SettleReloaded(record);
             }
         }
         catch (Exception e) { CoopLog.Once("RenovationHostFlow.Tick", e); }
+    }
+
+    // A reservation its guest stopped answering (the menu closed, the game restarted) would hold every other renovation
+    // back while that guest stays in the lobby. After a few minutes the guest's stored profile settles it, as for a guest
+    // who left: a receipt in it means paid, none means cancelled.
+    private const float StaleReserve = 180f;
+    private static readonly Dictionary<string, float> reservedAt = new Dictionary<string, float>();
+
+    private static bool Stale(RenovationRecord record)
+    {
+        float at;
+        if (!reservedAt.TryGetValue(record.Id, out at))
+        {
+            reservedAt[record.Id] = Time.unscaledTime;
+            return false;
+        }
+        if (Time.unscaledTime - at < StaleReserve) return false;
+        reservedAt.Remove(record.Id);
+        CoopLog.Log.Info("coop: renovation " + record.Id + " stayed unpaid for " + (int)StaleReserve + " s, its guest's stored profile settles it");
+        return true;
     }
 
     // The guest left with the transaction reserved. When it rejoins it gets its newest stored profile

@@ -246,6 +246,8 @@ internal static partial class ContainerHost
             if (PrisonLocal.IsCellStorage(storage)) return;
             if (storage._Lock != null && storage._Lock.Locked) return;
             if (StationState.StationOf(storage) != null) return;
+            // The guest asks again on its next round.
+            if (!BlobBudget.Room) return;
             HookRepairs();
             repairs.Expire(Time.unscaledTime, RepairGiveUp);
             if (!repairs.CanSend(from))

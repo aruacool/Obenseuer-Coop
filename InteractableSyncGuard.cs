@@ -189,6 +189,8 @@ internal static partial class InteractableSync
     {
         CraftingUpgrade upgrade = target as CraftingUpgrade;
         if (upgrade != null && upgrade.Passive) return true;
+        // A sauna's stove and bucket: the guest's own game asks the host (SaunaGuest), with its own firewood.
+        if (SaunaHooks.InSaunaGroup(target.transform)) return true;
         // A slot machine's buttons belong to the copy each player plays alone.
         return target.GetComponentInParent<SlotMachineGameplay>() != null;
     }

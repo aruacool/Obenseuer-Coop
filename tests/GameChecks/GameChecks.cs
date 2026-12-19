@@ -346,6 +346,8 @@ class GameChecks
         Assembly core = Assembly.Load("ObenseuerCore");
         Type tab = core.GetType("ObenseuerCore.ModMenuTab"), window = core.GetType("ObenseuerCore.ModMenuWindow");
         Check(tab != null && tab.GetMethod("Build", All) != null, "the framework's Mods tab is still built by ModMenuTab.Build");
+        Has("InteractObjects", "interactable", null);
+        Check(Type.GetType("ObenseuerCore.NetBlob, ObenseuerCore") != null && Type.GetType("ObenseuerCore.NetBlob, ObenseuerCore").GetField("outgoing", All) != null, "NetBlob keeps its outgoing transfers in a field named outgoing");
         Check(window != null && window.GetMethod("Open", All, null, Type.EmptyTypes, null) != null, "the framework's Mods window still opens by Open()");
         Has("LoadingScreen", "operation", Assembly.Load("UnityEngine.CoreModule").GetType("UnityEngine.AsyncOperation"));
         Type blob = core.GetType("ObenseuerCore.NetBlob");

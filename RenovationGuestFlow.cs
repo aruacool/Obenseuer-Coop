@@ -123,7 +123,9 @@ internal static class RenovationGuestFlow
                 {
                     cancelling = true;
                     Session.Send(Session.HostId, RenovationWire.Channel, RenovationWire.Cancel(request.Id, Session.Me), true);
-                    GuestGate.Notice("renovation", "You could not pay for this renovation");
+                    string cause = string.IsNullOrEmpty(RenovationChargeGame.Why) ? "" : ": " + RenovationChargeGame.Why;
+                    CoopLog.Log.Info("coop: the renovation payment was refused" + cause);
+                    GuestGate.Notice("renovation-refused", "You could not pay for this renovation" + cause);
                     return;
                 }
                 if (outcome != RenovationChargeOutcome.Charged || record == null)
@@ -164,6 +166,13 @@ internal static class RenovationGuestFlow
                 if (!message.Accepted)
                 {
                     if (charged != null) return;
+                    // The answer to this game's own cancel after a refused payment: that reason was already shown.
+                    if (cancelling)
+                    {
+                        Clear();
+                        CoopLog.Log.Info("coop: the host confirmed the cancelled renovation");
+                        return;
+                    }
                     Clear();
                     // Its own kind: an answer right after "Asking the host" must not be held back with it.
                     string why = string.IsNullOrEmpty(message.Reason) ? "" : ": " + message.Reason;

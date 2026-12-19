@@ -11,6 +11,10 @@ internal static class SaunaHooks
     private static int quietCalls;
     private static string lastQuietCaller;
     private static float lastUseAt = -1000f;
+    // What the player pressed last (InteractObjects.interactable), so only a press on the sauna's own stove or bucket
+    // counts: a door or a talk pressed just before a scene relay used to send "Asking the host to turn the sauna off".
+    private static Transform lastPressed;
+    private static FieldInfo pressedField;
     // A switch can reach the sauna through a relay output with a delay or a RelayTimer, which runs after the press
     // with no Interact on the stack. A sauna call this soon after the player's own use still counts as the press.
     private const float PressWindow = 3f;
@@ -27,6 +31,8 @@ internal static class SaunaHooks
             Patch(harmony, "TurnOff", Type.EmptyTypes, "TurnOffPrefix", "TurnOffPostfix");
             Patch(harmony, "ThrowWater", Type.EmptyTypes, "WaterPrefix", "WaterPostfix");
             MethodInfo use = AccessTools.Method(typeof(InteractObjects), "UseInteractable");
+            pressedField = AccessTools.Field(typeof(InteractObjects), "interactable");
+            if (pressedField == null) CoopLog.Log.Info("coop: InteractObjects.interactable was not found, any press counts for the sauna");
             if (use != null) harmony.Patch(use, prefix: new HarmonyMethod(typeof(SaunaHooks), "UsePrefix"));
             else CoopLog.Log.Info("coop: InteractObjects.UseInteractable was not found, sauna presses are told by the stack alone");
             installed = true;
@@ -58,9 +64,36 @@ internal static class SaunaHooks
         return "sauna hooks ok";
     }
 
-    public static void UsePrefix()
+    public static void UsePrefix(InteractObjects __instance)
     {
         lastUseAt = Time.realtimeSinceStartup;
+        lastPressed = null;
+        try
+        {
+            Component pressed = pressedField == null || __instance == null ? null : pressedField.GetValue(__instance) as Component;
+            if (pressed != null) lastPressed = pressed.transform;
+        }
+        catch (Exception e)
+        {
+            CoopLog.Once("SaunaHooks.UsePrefix", e);
+        }
+    }
+
+    // A sauna's stove, bucket and trigger sit under one parent (Roinaa/Sauna/nonstatic, A15/sauna_floor7).
+    internal static bool InSaunaGroup(Transform pressed)
+    {
+        Transform group = pressed == null ? null : pressed.parent;
+        return group != null && group.GetComponentInChildren<Sauna>(true) != null;
+    }
+
+    private static bool OwnPress(Sauna sauna, out string pressedName)
+    {
+        pressedName = lastPressed == null ? "nothing" : lastPressed.name;
+        if (Time.realtimeSinceStartup - lastUseAt > PressWindow) return false;
+        if (pressedField == null) return true;
+        if (sauna == null || lastPressed == null) return false;
+        Transform group = sauna.transform.parent != null ? sauna.transform.parent : sauna.transform;
+        return lastPressed == sauna.transform || lastPressed.IsChildOf(group);
     }
 
     public static bool TurnOnPrefix(Sauna __instance)
@@ -69,7 +102,7 @@ internal static class SaunaHooks
         {
             if (Shared.Applying) return true;
             LogIgnition(__instance, "TurnOn", true);
-            if (Automatic("TurnOn")) return false;
+            if (Automatic(__instance, "TurnOn")) return false;
             return SaunaGuest.Request(__instance, SaunaWire.OpOn);
         }
         catch (Exception e)
@@ -97,7 +130,7 @@ internal static class SaunaHooks
         {
             if (Shared.Applying) return true;
             LogIgnition(__instance, "TurnOff", false);
-            if (Automatic("TurnOff")) return false;
+            if (Automatic(__instance, "TurnOff")) return false;
             return SaunaGuest.Request(__instance, SaunaWire.OpOff);
         }
         catch (Exception e)
@@ -124,7 +157,7 @@ internal static class SaunaHooks
         try
         {
             if (Shared.Applying) return true;
-            if (Automatic("ThrowWater")) return false;
+            if (Automatic(__instance, "ThrowWater")) return false;
             return SaunaGuest.RequestWater(__instance);
         }
         catch (Exception e)
@@ -150,17 +183,21 @@ internal static class SaunaHooks
     // On a guest in the host's world, only a player's own press is sent to the host. The scene also calls the sauna
     // by itself (timers, triggers, loads); on a guest those used to become "Asking the host to turn the sauna off"
     // again and again. The host runs those itself and sends the result, so here they are dropped quietly.
-    private static bool Automatic(string method)
+    // Only the player's own press on this sauna (its stove or bucket, or a relay timer from that press) goes to the host.
+    // Everything else is dropped: scene relays, and presses this game runs for another player as the area's authority
+    // (a guest's sauna presses stay on its own game, see InteractableSyncGuard.LocalOnly, so it pays its own firewood).
+    private static bool Automatic(Sauna sauna, string method)
     {
         if (!GuestSession.InHostWorld) return false;
+        string pressed;
+        if (OwnPress(sauna, out pressed)) return false;
         string caller;
-        if (FromInteraction(out caller)) return false;
-        if (Time.realtimeSinceStartup - lastUseAt <= PressWindow) return false;
+        FromInteraction(out caller);
         quietCalls++;
         if (quietCalls == 1 || caller != lastQuietCaller || quietCalls % 50 == 0)
         {
             lastQuietCaller = caller;
-            CoopLog.Log.Info("coop: sauna " + method + " was called by the scene, not a player (" + caller + "), the host decides; " + quietCalls + " such call(s) so far");
+            CoopLog.Log.Info("coop: sauna " + method + " was not this player's press on it (" + caller + "; last pressed " + pressed + "), the host decides; " + quietCalls + " such call(s) so far");
         }
         return true;
     }

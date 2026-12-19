@@ -211,6 +211,54 @@ internal static partial class CraftHost
 
 internal static class BlobBudget
 {
+    // The framework runs at most 16 outgoing blobs at once, for all players together, and refuses the rest. Background
+    // state (stations, containers, liquids) stops at 10 so a travel ticket, a profile or a save always finds a slot:
+    // a guest's travel used to fail with "NetBlob.Send refused the ticket" while station updates filled all 16.
+    internal const int MaxTransfers = 16;
+    internal const int Reserve = 6;
+    private static System.Reflection.FieldInfo outgoing;
+    private static bool looked;
+    private static float fullLoggedAt = -100f;
+
+    internal static int InFlight
+    {
+        get
+        {
+            try
+            {
+                if (!looked)
+                {
+                    looked = true;
+                    outgoing = HarmonyLib.AccessTools.Field(typeof(ObenseuerCore.NetBlob), "outgoing");
+                    if (outgoing == null) CoopLog.Log.Error("coop: NetBlob.outgoing was not found, background blobs are not held back for travel");
+                }
+                System.Collections.ICollection list = outgoing == null ? null : outgoing.GetValue(null) as System.Collections.ICollection;
+                return list == null ? 0 : list.Count;
+            }
+            catch (System.Exception e)
+            {
+                CoopLog.Once("BlobBudget.InFlight", e);
+                return 0;
+            }
+        }
+    }
+
+    // Whether background state may start another blob now.
+    internal static bool Room
+    {
+        get
+        {
+            int n = InFlight;
+            if (n < MaxTransfers - Reserve) return true;
+            if (Time.unscaledTime - fullLoggedAt >= 30f)
+            {
+                fullLoggedAt = Time.unscaledTime;
+                CoopLog.Log.Info("coop: " + n + " blobs are on the way, background updates wait so travel and saves keep " + Reserve + " slots");
+            }
+            return false;
+        }
+    }
+
     private const int PerFrame = 4;
     private const float BlockSeconds = 0.5f;
     internal const int MaxRefusals = 6;
@@ -235,7 +283,7 @@ internal static class BlobBudget
             frame = Time.frameCount;
             used = 0;
         }
-        if (used >= PerFrame) return false;
+        if (used >= PerFrame || !Room) return false;
         used++;
         return true;
     }
