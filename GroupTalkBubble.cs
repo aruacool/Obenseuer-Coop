@@ -8,6 +8,8 @@ using UnityEngine.UI;
 internal static class GroupTalkBubble
 {
     internal const float MaxDistance = 12f;
+    // Within this, a watch offer is taken without asking.
+    internal const float AutoWatch = 5f;
     private const float Above = 0.45f;
     private const float Width = 300f, Height = 58f;
     private static GameObject root;
@@ -63,6 +65,15 @@ internal static class GroupTalkBubble
             seenLogged = true;
             CoopLog.Log.Info("coop: the offer to watch " + who + "'s talk is shown over their head");
         }
+    }
+
+    // Metres between this player's body and the given player's, or infinity when either is not there.
+    internal static float DistanceTo(ulong peer)
+    {
+        Transform me = GameRefs.LocalPlayer;
+        Transform them = Puppet.ShellOf(peer);
+        if (me == null || them == null) return float.PositiveInfinity;
+        return Vector3.Distance(me.position, them.position);
     }
 
     private static bool Head(out Vector3 at)

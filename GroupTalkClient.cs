@@ -266,6 +266,14 @@ internal static class GroupTalkClient
             CoopLog.Log.Info("coop: group talk " + id + " is not asked about, this player is in a talk of their own");
             return;
         }
+        // Standing right by the talker is as good as saying yes: the watch starts without asking.
+        float near = GroupTalkBubble.DistanceTo(m.Starter);
+        if (near <= GroupTalkBubble.AutoWatch)
+        {
+            ToHost(GroupTalkWire.Ans(id, true));
+            CoopLog.Log.Info("coop: group talk " + id + " watched without asking, " + who + " is " + near.ToString("0.0") + " m away");
+            return;
+        }
         GroupTalkPrompt.Show(id, m.Starter, who, m.Label, false, delegate (bool yes)
         {
             ToHost(GroupTalkWire.Ans(id, yes));
