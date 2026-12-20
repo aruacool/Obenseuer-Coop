@@ -122,7 +122,7 @@ The log is in `BepInEx\logs\obenseuer.coop.log`. If something goes wrong, please
 
 ## Building from source
 
-You need the .NET SDK and the game with BepInEx and the Obenseuer Modding Framework installed.
+The mod's code is in `src/`, the tests in `tests/` and the design notes in `docs/`. You need the .NET SDK and the game with BepInEx and the Obenseuer Modding Framework installed.
 
     dotnet build -c Release
 
