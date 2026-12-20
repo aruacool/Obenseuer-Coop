@@ -96,7 +96,93 @@ class Harness
             Check(ok && result != null && !result.Contains("\"Backpack\"") && result.Contains("\"MapController\""), "G2/G3: a new guest gets no host bag and the host's map (" + error + ")");
         }
 
+        Records(Assembly.LoadFrom(argv[0]).GetType("AreaRecords"));
+
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         return fails == 0 ? 0 : 1;
+    }
+
+    // AreaRecords: one saved object's record of an area file, its canonical hash, and patching records in place.
+    static Type r;
+    static object R(string name, params object[] args)
+    {
+        foreach (MethodInfo m in r.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            if (m.Name == name && m.GetParameters().Length == args.Length) return m.Invoke(null, args);
+        throw new MissingMethodException("AreaRecords." + name);
+    }
+    static List<KeyValuePair<string, string>> Read(string doc, out string error)
+    {
+        object[] args = { B(doc), null, null };
+        bool ok = (bool)R("Read", args);
+        error = (string)args[2];
+        return ok ? (List<KeyValuePair<string, string>>)args[1] : null;
+    }
+    static string Json(List<KeyValuePair<string, string>> records, string guid)
+    {
+        if (records == null) return null;
+        foreach (KeyValuePair<string, string> pair in records) if (pair.Key == guid) return pair.Value;
+        return null;
+    }
+    static Dictionary<string, string> Manifest(string doc) { return (Dictionary<string, string>)R("Manifest", B(doc)); }
+    static string HashOf(string record) { return (string)R("Hash", (string)R("CanonicalOf", record)); }
+    static string Patch(string doc, string[][] upserts, string[] removals, out string error)
+    {
+        List<KeyValuePair<string, string>> list = new List<KeyValuePair<string, string>>();
+        foreach (string[] u in upserts) list.Add(new KeyValuePair<string, string>(u[0], u[1]));
+        object[] args = { B(doc), list, new List<string>(removals), null, null };
+        bool ok = (bool)R("Patch", args);
+        error = (string)args[4];
+        return ok ? S((byte[])args[3]) : null;
+    }
+    static string Get(Dictionary<string, string> map, string key) { string v; return map != null && map.TryGetValue(key, out v) ? v : null; }
+
+    static void Records(Type type)
+    {
+        r = type;
+        Check(r != null, "AreaRecords exists");
+        if (r == null) return;
+        string error;
+        const string head = "{\"SaveName\":\"Autosave\",\"LevelName\":\"Mines\",\"NewlevelEntrypoint\":\"NONE\",\"CharacterName\":\"W\",\"Date\":\"d\",\"ApplicationVersion\":\"0.5.19\",";
+        string area = head + "\"Data\":[" +
+            "{\"GUID\":\"A\",\"Data\":{\"$type\":\"X\",\"v\":1,\"obj\":{\"$id\":\"1\",\"n\":\"a\"}}}," +
+            "{\"GUID\":\"B\",\"Data\":{\"$type\":\"Y\",\"items\":[{\"$id\":\"5\",\"name\":\"key\",\"inner\":{\"$id\":\"6\",\"w\":2}},{\"$ref\":\"1\"}]}}," +
+            "{\"GUID\":\"C\",\"Data\":{\"$type\":\"Z\",\"held\":{\"$ref\":\"5\"},\"again\":{\"$ref\":\"5\"}}}," +
+            "{\"GUID\":\"D\",\"Data\":{\"$ref\":\"6\"}}," +
+            "{\"GUID\":\"E\",\"Data\":{\"$type\":\"W\",\"big\":{\"$id\":\"900\",\"q\":3}}}]}";
+
+        List<KeyValuePair<string, string>> records = Read(area, out error);
+        Check(records != null && records.Count == 5 && records[0].Key == "A" && records[4].Key == "E" && Json(records, "A").Contains("\"v\":1"), "ReadListsRecordsInOrder (" + error + ")");
+        Check(Read("{\"Data\":", out error) == null && error != null, "a file that does not parse is refused with a reason");
+
+        string a1 = "{\"a\":{\"$id\":\"7\",\"v\":1},\"b\":{\"$ref\":\"7\"}}";
+        string a2 = "{\"a\":{\"$id\":\"412\",\"v\":1},\"b\":{\"$ref\":\"412\"}}";
+        string a3 = "{\"a\":{\"$id\":\"7\",\"v\":2},\"b\":{\"$ref\":\"7\"}}";
+        Check(HashOf(a1) == HashOf(a2) && HashOf(a1) != HashOf(a3) && HashOf(a1).Length == 16, "SameObjectDifferentIdsSameHash");
+
+        string canonC = (string)R("Canonical", "C", B(area));
+        Check(canonC != null && canonC.Contains("\"name\":\"key\"") && canonC.Contains("\"w\":2") && Pairs("{\"Data\":[{\"GUID\":\"C\",\"Data\":" + canonC + "}]}", out error), "OutwardRefIsCopiedIn (" + error + ")");
+        Check(canonC != null && R("Hash", canonC).Equals(HashOf("{\"$type\":\"Z\",\"held\":{\"$id\":\"30\",\"name\":\"key\",\"inner\":{\"$id\":\"31\",\"w\":2}},\"again\":{\"$ref\":\"30\"}}")), "a record holding a copy hashes like the same object written out in full");
+        string canonD = (string)R("Canonical", "D", B(area));
+        Dictionary<string, string> before = Manifest(area);
+        Check(canonD != null && canonD.Contains("\"w\":2") && !canonD.Contains("$ref") && Get(before, "D") != null, "TopLevelRefRecord is read and hashed as the referred object");
+
+        string newB = "{\"$type\":\"Y\",\"items\":[{\"$id\":\"1\",\"name\":\"lamp\"}]}";
+        string patched = Patch(area, new[] { new[] { "B", newB } }, new string[0], out error);
+        List<KeyValuePair<string, string>> after = patched == null ? null : Read(patched, out error);
+        Dictionary<string, string> m2 = patched == null ? null : Manifest(patched);
+        Check(after != null && Json(after, "A") == Json(records, "A") && Json(after, "E") == Json(records, "E") && Get(m2, "B") == HashOf(newB), "UpsertReplacesOnlyTarget (" + error + ")");
+        Check(after != null && Json(after, "B").Contains("\"$id\":\"901\"") && Pairs(patched, out error), "UpsertIdsDoNotCollide (" + error + ")");
+        Check(after != null && Json(after, "C").Contains("\"name\":\"key\"") && Get(m2, "C") == Get(before, "C") && Get(m2, "D") == Get(before, "D") && Pairs(patched, out error), "ReplacingReferredRecordCopiesItOut (" + error + ")");
+        Check(patched != null && patched.Substring(0, patched.IndexOf("\"Data\"")) == area.Substring(0, area.IndexOf("\"Data\"")), "HeaderUntouched");
+
+        string removed = Patch(area, new string[0][], new[] { "B" }, out error);
+        Dictionary<string, string> m3 = removed == null ? null : Manifest(removed);
+        Check(m3 != null && m3.Count == 4 && Get(m3, "B") == null && Get(m3, "C") == Get(before, "C") && Get(m3, "D") == Get(before, "D") && Pairs(removed, out error), "RemoveDropsRecord (" + error + ")");
+
+        string added = Patch(area, new[] { new[] { "F", "{\"$type\":\"Q\",\"o\":{\"$id\":\"1\"},\"p\":{\"$ref\":\"1\"}}" } }, new string[0], out error);
+        List<KeyValuePair<string, string>> withF = added == null ? null : Read(added, out error);
+        Check(withF != null && withF.Count == 6 && withF[5].Key == "F" && Pairs(added, out error), "a GUID not in the file is appended (" + error + ")");
+        Check(Patch(area, new[] { new[] { "B", "{\"x\":{\"$ref\":\"77\"}}" } }, new string[0], out error) == null && error != null, "an upsert that refers outside itself is refused");
+        Check(Patch(area, new[] { new[] { "../B", "{}" } }, new string[0], out error) == null && error != null, "an unsafe GUID is refused");
     }
 }
