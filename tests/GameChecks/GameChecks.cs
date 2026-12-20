@@ -523,12 +523,62 @@ class GameChecks
         Array some = Array.CreateInstance(output, 1); some.SetValue(withCall, 0);
         Check(Call("InteractableSync", "PredictBlocker", some) != null, "a button output with a custom event call waits for the host");
     }
+    // True when the method's IL calls a method of this name (call or callvirt).
+    static bool Calls(MethodInfo method, string name)
+    {
+        if (method == null || method.GetMethodBody() == null) return false;
+        byte[] il = method.GetMethodBody().GetILAsByteArray();
+        for (int i = 0; i + 4 < il.Length; i++)
+        {
+            if (il[i] != 0x28 && il[i] != 0x6F) continue;
+            int token = BitConverter.ToInt32(il, i + 1);
+            try
+            {
+                MethodBase called = method.Module.ResolveMethod(token);
+                if (called != null && called.Name == name) return true;
+            }
+            catch (Exception) { }
+        }
+        return false;
+    }
+    static void Records()
+    {
+        Type save = game.GetType("SaveController");
+        Type header = save == null ? null : save.GetNestedType("ObjectDataHeader", All);
+        Type file = save == null ? null : save.GetNestedType("SaveDataHeader", All);
+        FieldInfo level = save == null ? null : save.GetField("tempSavedata_Level", All);
+        FieldInfo global = save == null ? null : save.GetField("tempSavedata_Global", All);
+        Type list = header == null ? null : typeof(List<>).MakeGenericType(header);
+        Check(level != null && global != null && level.IsStatic && global.IsStatic && level.FieldType == list && global.FieldType == list, "SaveController keeps tempSavedata_Level and tempSavedata_Global as List<ObjectDataHeader>");
+        Check(header != null && header.GetField("GUID", All) != null && header.GetField("GUID", All).FieldType == typeof(string) && header.GetField("Data", All) != null, "ObjectDataHeader still has GUID and Data");
+        Check(file != null && file.GetField("Data", All) != null, "SaveDataHeader still keeps its records in Data");
+        MethodInfo serialize = save == null ? null : save.GetMethod("Serialize", All, null, new[] { typeof(Type), typeof(object) }, null);
+        Check(serialize != null && serialize.ReturnType == typeof(string), "SaveController.Serialize(Type, object) still exists");
+        Check(save != null && save.GetEvent("SavingStarted", All) != null && save.GetEvent("SavingDone", All) != null, "SaveController.SavingStarted and SavingDone are still events");
+        Check(save != null && save.GetField("LastSaveFolderPath", All) != null, "SaveController.LastSaveFolderPath is still there for the census save comparison");
+        string[][] steps = {
+            new[] { "DestructibleList", "OnSavingGameDestructibleList" },
+            new[] { "FurniturePlaceable", "OnSavingGameLatePrimary" },
+            new[] { "TenementUpgradeCleanupArea", "OnSavingGameLatePrimary" },
+            new[] { "FurnitureManager", "OnSavingGameTertiary" },
+            new[] { "GrowingSpot", "OnSavingGameTertiary" },
+            new[] { "Button", "OnSavingGame" },
+        };
+        foreach (string[] s in steps)
+        {
+            Type type = game.GetType(s[0]);
+            MethodInfo step = type == null ? null : type.GetMethod(s[1], All, null, Type.EmptyTypes, null);
+            Check(step != null && step.DeclaringType == type && Calls(step, "SerializeData"), s[0] + " still saves in " + s[1]);
+            object named = type == null ? null : Call("RecordCapture", "StepOf", type);
+            Check((named as string) == s[1], "RecordCapture.StepOf(" + s[0] + ") is " + s[1]);
+        }
+    }
     static int Main(string[] args)
     {
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse, Tenement, Predicted })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse, Tenement, Predicted, Records })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

@@ -63,6 +63,7 @@ public class Plugin : BaseUnityPlugin
         Session.Init();
         CoopChat.Install(Config);
         CoopDebug.Install(Config);
+        RecordCensus.Install(Config);
         MainMenuButton.Init();
         SessionHooks.Install();
         WorldShip.Init();
@@ -389,6 +390,8 @@ public class Plugin : BaseUnityPlugin
             FrameProbe.Mark("InteractableSync.Tick");
             InteractableSync.ManifestTick();
             FrameProbe.Mark("InteractableSync.ManifestTick");
+            RecordCensus.Tick();
+            FrameProbe.Mark("RecordCensus.Tick");
             AnimalSync.Tick();
             FrameProbe.Mark("AnimalSync.Tick");
             LookPin.Tick();
