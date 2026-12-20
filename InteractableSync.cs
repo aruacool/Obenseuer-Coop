@@ -184,6 +184,9 @@ internal static partial class InteractableSync
                 CoopNotice.Show("interact|guest", unsafeWhy, 3f);
                 return false;
             }
+            // One open prediction per key: a second press waits for the first to settle, like pendingKey.
+            if (predictions.IsOpen(key)) return false;
+            if (Predictable(target, key) && PredictPress(target, key, authority)) return false;
             float was;
             if (key == pendingKey && Time.unscaledTime - pendingAt < PendingTimeout) return false;
             if (askedAt.TryGetValue(key, out was) && Time.unscaledTime - was < RequestGap) return false;
@@ -235,7 +238,13 @@ internal static partial class InteractableSync
             if (f.Length < 3) return;
             if (f[0] == "IREJ")
             {
-                if (from != FreeRoam.Authority || f[1] != pendingKey) return;
+                if (from != FreeRoam.Authority) return;
+                if (PredictReject(f[1]))
+                {
+                    CoopNotice.Show("interact|no", f[2], 3f);
+                    return;
+                }
+                if (f[1] != pendingKey) return;
                 pendingKey = null;
                 CoopNotice.Show("interact|no", f[2], 3f);
                 return;
@@ -243,7 +252,9 @@ internal static partial class InteractableSync
             // Pressed. Nothing else may follow: most presses leave the button as it was.
             if (f[0] == "IOK")
             {
-                if (from == FreeRoam.Authority && f[1] == pendingKey) pendingKey = null;
+                if (from != FreeRoam.Authority) return;
+                if (f[1] == pendingKey) pendingKey = null;
+                PredictOk(f[1]);
                 return;
             }
             if (f[0] == "ITALK")
@@ -281,6 +292,7 @@ internal static partial class InteractableSync
                 if (from != FreeRoam.Authority) return;
                 if (f[2] == pendingKey) pendingKey = null;
                 Receive(f[2], f[4]);
+                PredictState(f[2]);
             }
         }
         catch (Exception e)
@@ -418,6 +430,7 @@ internal static partial class InteractableSync
             FloodGates.Tick(now);
             if (now >= nextLockScan) ScanLocks(now);
             if (toStop.Count != 0) ReleaseStops(now);
+            PredictTick(now);
             if (pendingKey != null && now - pendingAt >= PendingTimeout)
             {
                 pendingKey = null;

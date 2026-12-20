@@ -493,6 +493,7 @@ internal static partial class FreeRoam
             CraftGuest.Reset();
             CraftHost.Reset();
             LiquidSync.AuthorityChanged();
+            InteractableSync.AuthorityChanged();
         }
         if (here != watchScene || now != 0UL) watchAuthority = now;
         watchScene = here;

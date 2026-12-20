@@ -23,6 +23,7 @@ internal static class PredictionBookTests
 
         // ConcurrentRejectRollsBack
         string snap;
+        Settled d;
         b.Open("r", "s0", "s1", 0f);
         Assert(b.OnReject("r", out snap) == PredictionOutcome.RolledBack && snap == "s0", "reject did not roll back to the snapshot");
         Assert(b.OnReject("r", out snap) == PredictionOutcome.None, "a second reject rolled back again");
@@ -39,6 +40,11 @@ internal static class PredictionBookTests
 
         // RollbackSkippedWhenAlreadyChanged
         Assert(PredictionBook.ShouldRestore("s1", "s1") && !PredictionBook.ShouldRestore("s2", "s1"), "restore rule wrong");
+
+        // LatePredictedState: a Button presses a frame later, the state it ends in is filled in afterwards
+        b.Open("late", "s0", null, 0f);
+        Assert(b.SetPredicted("late", "s1") && !b.SetPredicted("nope", "s1"), "SetPredicted answered wrong");
+        Assert(b.OnReject("late", out d) == PredictionOutcome.RolledBack && d.Predicted == "s1" && d.Snapshot == "s0", "the late predicted state was not carried");
 
         // Clear
         b.Open("z", "s0", "s1", 0f); b.Clear();

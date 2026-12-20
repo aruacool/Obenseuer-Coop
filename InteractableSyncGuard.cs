@@ -77,17 +77,19 @@ internal static partial class InteractableSync
         if (start == null) return "an unknown relay layout";
         HashSet<object> seen = new HashSet<object>();
         int budget = 64;
-        return RelayBlockerOf(start.GetValue(target) as UnityEngine.Object, seen, 0, ref budget);
+        return RelayBlockerOf(start.GetValue(target) as UnityEngine.Object, seen, 0, ref budget, false);
     }
 
-    private static string RelayBlockerOf(UnityEngine.Object relay, HashSet<object> seen, int depth, ref int budget)
+    // predict: the stricter judgement for a press a guest runs on its own game first (InteractableSync.Predict): a talk
+    // or a door there would also go through its own sync, on top of the host's run of the same press.
+    private static string RelayBlockerOf(UnityEngine.Object relay, HashSet<object> seen, int depth, ref int budget, bool predict)
     {
         if (relay == null || seen.Contains(relay)) return null;
         if (depth > 6) return "a relay chain deeper than 6";
         seen.Add(relay);
         FieldInfo outputsField = AccessTools.Field(relay.GetType(), "outputs");
         if (outputsField == null) return "a relay without outputs (" + relay.GetType().Name + ")";
-        return OutputsBlockerOf(outputsField.GetValue(relay) as System.Collections.IEnumerable, seen, depth, ref budget, true);
+        return OutputsBlockerOf(outputsField.GetValue(relay) as System.Collections.IEnumerable, seen, depth, ref budget, true, predict);
     }
 
     // The same judgement for a list of outputs held directly by an interactable (InteractableMoney.onPurchase).
@@ -95,10 +97,24 @@ internal static partial class InteractableSync
     {
         HashSet<object> seen = new HashSet<object>();
         int budget = 64;
-        return OutputsBlockerOf(outputs, seen, 0, ref budget, false);
+        return OutputsBlockerOf(outputs, seen, 0, ref budget, false, false);
     }
 
-    private static string OutputsBlockerOf(System.Collections.IEnumerable outputs, HashSet<object> seen, int depth, ref int budget, bool talks)
+    internal static string PredictBlocker(System.Collections.IEnumerable outputs)
+    {
+        HashSet<object> seen = new HashSet<object>();
+        int budget = 64;
+        return OutputsBlockerOf(outputs, seen, 0, ref budget, false, true);
+    }
+
+    internal static string PredictRelayBlocker(UnityEngine.Object relay)
+    {
+        HashSet<object> seen = new HashSet<object>();
+        int budget = 64;
+        return RelayBlockerOf(relay, seen, 0, ref budget, true);
+    }
+
+    private static string OutputsBlockerOf(System.Collections.IEnumerable outputs, HashSet<object> seen, int depth, ref int budget, bool talks, bool predict)
     {
         if (outputs == null) return null;
         foreach (object output in outputs)
@@ -117,11 +133,13 @@ internal static partial class InteractableSync
                     string method = evt.GetPersistentMethodName(i);
                     if (callee == null || string.IsNullOrEmpty(method)) continue;
                     // A talk goes to the player who pressed, not to the one who presses for them (TalkErrand).
+                    if (predict && TalkErrand.StartsTalk(callee, method)) return "a talk (" + callee.GetType().Name + "." + method + ")";
                     if (talks && TalkErrand.StartsTalk(callee, method)) continue;
                     string[] chain = ChainOf(callee.GetType());
+                    if (predict && Array.IndexOf(chain, "Door") >= 0) return "Door." + method;
                     if (RelayAllow.Follows(chain, method))
                     {
-                        string inner = RelayBlockerOf(callee, seen, depth + 1, ref budget);
+                        string inner = RelayBlockerOf(callee, seen, depth + 1, ref budget, predict);
                         if (inner != null) return inner;
                         continue;
                     }

@@ -44,6 +44,15 @@ internal sealed class PredictionBook
         return key != null && open.ContainsKey(key);
     }
 
+    // Some presses (a Button) take effect a frame or a press delay later: the state they end in is filled in then.
+    public bool SetPredicted(string key, string predicted)
+    {
+        Entry e;
+        if (key == null || !open.TryGetValue(key, out e)) return false;
+        e.Predicted = predicted;
+        return true;
+    }
+
     public PredictionOutcome OnOk(string key, float now)
     {
         Entry e;

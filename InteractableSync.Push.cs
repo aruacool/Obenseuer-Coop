@@ -207,6 +207,7 @@ internal static partial class InteractableSync
         nextLockFind = 0f;
         serving.Clear();
         ResetPanels();
+        PredictClear();
         pendingKey = null;
         nextIndex = 0f;
         nextMiss = 0f;
@@ -232,6 +233,7 @@ internal static partial class InteractableSync
         rates.Clear();
         serving.Clear();
         ResetPanels();
+        PredictClear();
         sceneHandle = -1;
         nextIndex = 0f;
         nextMiss = 0f;

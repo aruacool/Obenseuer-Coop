@@ -498,12 +498,27 @@ class GameChecks
             }
         }
     }
+    static void Predicted()
+    {
+        Type interactable = game.GetType("Interactable");
+        Type button = game.GetType("Button");
+        Type lantern = game.GetType("Lantern");
+        Check(button != null && button.IsSubclassOf(interactable), "Button is still an Interactable");
+        Check(lantern != null && lantern.IsSubclassOf(interactable), "Lantern is still an Interactable");
+        FieldInfo on = button == null ? null : button.GetField("pressdelayOn", All);
+        FieldInfo delay = button == null ? null : button.GetField("pressDelay", All);
+        Check(on != null && on.FieldType == typeof(bool) && delay != null && delay.FieldType == typeof(float), "Button.pressdelayOn and Button.pressDelay are still a bool and a float");
+        foreach (string name in new string[] { "OnPressed", "OnUnpressed", "useOld", "OnPressedCmd", "OnUnpressedCmd", "CmdTargetObject" })
+            Check(button != null && button.GetField(name, All) != null, "Button." + name + " is still there for the press prediction check");
+        foreach (string name in new string[] { "onCandleInserted", "onCandleBurntOut" })
+            Check(lantern != null && lantern.GetField(name, All) != null, "Lantern." + name + " is still there for the press prediction check");
+    }
     static int Main(string[] args)
     {
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse, Tenement })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse, Tenement, Predicted })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }
