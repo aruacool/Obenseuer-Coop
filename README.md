@@ -32,7 +32,7 @@ The host's world is the real one. Guests play inside a copy of it, and what they
 - Crafting stations, liquids, machines, the tenement and its renovations, rent and mail.
 - Shops, vending machines and furniture shops show the same stock for everyone. A guest trades with their own money.
 - Elevators, mine trains, the sauna, floodgates, slot machines and paid gates.
-- Death and respawn, plus a separate prison for each player.
+- Death and respawn, plus a separate prison for each player. Dying costs part of your wallet and a couple of random stacks.
 
 **Talks and quests**
 - Quests, and what you learn by talking to people (passwords, names, new answers), are shared both ways.
@@ -102,6 +102,8 @@ These are in `BepInEx\config\obenseuer.coop.cfg`.
 | Setting | Default | What it does |
 |---|---|---|
 | `[Co-op] TimerSpeed` | 1 | Speeds up timed processes: upgrades, station crafting, furniture blueprints and plant growth. The host's value applies to everyone. 1 is normal speed. |
+| `[Co-op] DeathMoneyPercent` | 20 | Share of your wallet (OC and RM) lost when you die in co-op. The host's value applies to everyone. 0 turns it off. |
+| `[Co-op] DeathItemsLost` | 2 | Random inventory stacks (pockets and bags, not worn clothes or keys) lost when you die in co-op. The host's value applies to everyone. 0 turns it off. |
 | `[Coop] SendLook` | true | Sends your character's look to the other players. |
 | `[Map] ShowOtherPlayers` | true | Shows the other players on the map. The host is shown in gold. |
 | `[Chat] OpenKey` | T | Also opens chat, next to Enter. |
@@ -110,6 +112,7 @@ These are in `BepInEx\config\obenseuer.coop.cfg`.
 | `[General] ClockSmoothSeconds` | 2 | Guests only: how quickly a smaller clock drift is smoothed out. |
 | `[Debug] Enabled` | true | Writes co-op details to the log. |
 | `[Debug] ToggleKey` | F10 | Turns the debug lines on and off in game. |
+| `[Debug] RecordCensus` | true (test builds) | Measures every saved object of the area you run and writes `BepInEx\coop-census\<area>.csv`. Turn it off if it costs frames. |
 
 The log is in `BepInEx\logs\obenseuer.coop.log`. If something goes wrong, please send it from every player.
 
