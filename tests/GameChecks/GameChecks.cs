@@ -512,6 +512,16 @@ class GameChecks
             Check(button != null && button.GetField(name, All) != null, "Button." + name + " is still there for the press prediction check");
         foreach (string name in new string[] { "onCandleInserted", "onCandleBurntOut" })
             Check(lantern != null && lantern.GetField(name, All) != null, "Lantern." + name + " is still there for the press prediction check");
+        Type output = game.GetType("Outputs.output");
+        Type custom = game.GetType("Outputs.outputCustomEvent");
+        Check(output != null && custom != null && custom.GetField("onTrigger", All) != null && custom.GetField("onTrigger", All).FieldType == typeof(string), "Outputs.outputCustomEvent still names its call in a string onTrigger");
+        object plain = Blank(output);
+        Array none = Array.CreateInstance(output, 1); none.SetValue(plain, 0);
+        Check(Call("InteractableSync", "PredictBlocker", none) == null, "a button output with no calls is predicted");
+        object call = Blank(custom); Set(call, "onTrigger", "Open");
+        object withCall = Blank(output); Set(withCall, "outputCustomEvent", call);
+        Array some = Array.CreateInstance(output, 1); some.SetValue(withCall, 0);
+        Check(Call("InteractableSync", "PredictBlocker", some) != null, "a button output with a custom event call waits for the host");
     }
     static int Main(string[] args)
     {

@@ -120,6 +120,16 @@ internal static partial class InteractableSync
         foreach (object output in outputs)
         {
             if (output == null) continue;
+            // An output's outputCustomEvent is a plain object naming a call in its onTrigger string, not a UnityEvent,
+            // so the loop below never sees it. A predicted press must not make a call that nothing here judged.
+            if (predict)
+            {
+                FieldInfo customField = AccessTools.Field(output.GetType(), "outputCustomEvent");
+                object custom = customField == null ? null : customField.GetValue(output);
+                FieldInfo nameField = custom == null ? null : AccessTools.Field(custom.GetType(), "onTrigger");
+                string customCall = nameField == null ? null : nameField.GetValue(custom) as string;
+                if (!string.IsNullOrEmpty(customCall)) return "a custom event call (" + customCall + ")";
+            }
             foreach (string name in new string[] { "OnTrigger", "outputCustomEvent" })
             {
                 FieldInfo eventField = AccessTools.Field(output.GetType(), name);
