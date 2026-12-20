@@ -24,6 +24,7 @@ The host's world is the real one. Guests play inside a copy of it, and everythin
 - Obenseuer on Steam
 - BepInEx 6 (Unity.Mono, x64) or BepInEx 5.4.23 or newer (Mono, x64)
 - [Obenseuer Modding Framework](https://github.com/NomadsReach/Obenseuer-Modding-Framework) 0.9.0 or newer. The multiplayer lobby and quest notifications use the game UI. WebUi is optional for other mods.
+  - On game 0.5.19 the official framework 0.12.1 breaks containers and machine syncing for guests. Use `ObenseuerModdingFramework-0.12.1-savefix.zip` from this fork's releases instead: the same framework with one save-data fix.
 
 Everyone in a lobby needs the same version of this mod. A lobby refuses a player on a different version. Mixing BepInEx 5 and BepInEx 6 players is fine.
 
