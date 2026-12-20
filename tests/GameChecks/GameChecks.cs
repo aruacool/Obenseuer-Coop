@@ -573,12 +573,25 @@ class GameChecks
             Check((named as string) == s[1], "RecordCapture.StepOf(" + s[0] + ") is " + s[1]);
         }
     }
+    static void Death()
+    {
+        Type money = game.GetType("Money");
+        Type inventory = game.GetType("Inventory");
+        Type slot = game.GetType("SlotController");
+        Type item = game.GetType("Item");
+        Check(money != null && money.GetMethod("RemoveMoney", All, null, new[] { typeof(float), typeof(bool) }, null) != null && money.GetMember("OCMoneyAmount", All).Length > 0 && money.GetMember("RMoneyAmount", All).Length > 0, "Money.RemoveMoney(float, bool) and the OC and RM amounts are still there for the death penalty");
+        MethodInfo all = inventory == null ? null : inventory.GetMethod("AllSlots", All, null, new[] { typeof(bool), typeof(bool) }, null);
+        Check(all != null && all.GetParameters()[0].Name == "ignoreBackpack" && all.GetParameters()[1].Name == "ignoreCharacterSlots", "Inventory.AllSlots(ignoreBackpack, ignoreCharacterSlots) is still there for the death penalty");
+        Check(slot != null && slot.GetMethod("TakeItem", All, null, new[] { typeof(int) }, null) != null, "SlotController.TakeItem(int) is still there for the death penalty");
+        Check(item != null && item.GetField("Categories", All) != null && item.GetField("Categories", All).FieldType == typeof(string[]) && item.GetField("Title", All) != null, "Item.Categories and Item.Title are still there for the death penalty");
+        Check((string)Call("DeathPenaltyRule", "Format", 20.0, 2) == "DP|20|2", "the death penalty settings line reads DP|20|2");
+    }
     static int Main(string[] args)
     {
         mod = Assembly.LoadFrom(args[0]);
         game = Assembly.Load("Assembly-CSharp");
         Check(!Array.Exists(mod.GetReferencedAssemblies(), r => r.Name == "ObenseuerCore.WebUi"), "no WebUI dependency");
-        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse, Tenement, Predicted, Records })
+        foreach (Action test in new Action[] { Dialogue, Quest, Craft, Layout, Menus, Clock, Elapsed, SmokeHooks, Guards, GuestUse, Tenement, Predicted, Records, Death })
         {
             try { test(); }
             catch(Exception e) { failed++; Console.WriteLine("ERROR " + e.GetBaseException()); }

@@ -25,6 +25,7 @@ internal static class Program
         Run("GroupTalkLiveWireTests", GroupTalkLiveWireTests.Run);
         Run("LightDamperTests", LightDamperTests.Run);
         Run("PredictionBookTests", PredictionBookTests.Run);
+        Run("DeathPenaltyRuleTests", DeathPenaltyRuleTests.Run);
         Run("RelayAllowTests", RelayAllowTests.Run);
         Run("ClockStepTests", ClockStepTests.Run);
         Run("LeaveConfirmTests", LeaveConfirmTests.Run);

@@ -40,6 +40,7 @@
     <Compile Include="../../src/LendWire.cs" />
     <Compile Include="../../src/LightDamper.cs" />
     <Compile Include="../../src/PredictionBook.cs" />
+    <Compile Include="../../src/DeathPenaltyRule.cs" />
     <Compile Include="../../src/RelayAllow.cs" />
     <Compile Include="../../src/BodyChoices.cs" />
     <Compile Include="../../src/PlantWire.cs" />

@@ -255,6 +255,7 @@ internal static partial class Solo
             CoopLog.Once("Solo.DeathPostfix", e);
         }
         CoopLog.Log.Info("coop: the local player died, the co-op death screen asks: home or reload");
+        DeathPenalty.Apply();
     }
 
     private static bool vanillaDeathMenu;

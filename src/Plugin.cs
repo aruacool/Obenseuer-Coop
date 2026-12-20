@@ -154,6 +154,7 @@ public class Plugin : BaseUnityPlugin
         if (!RenovationSync.Install()) CoopLog.Log.Error("coop: renovation purchase hooks did not install, guests cannot buy renovations");
         if (!TenementRentHooks.Install()) CoopLog.Log.Error("the tenement rent guard did not install, a guest can be paid rent on top of the host");
         if (!TimerScale.Install(Config)) CoopLog.Log.Error("the timer scale hooks did not install, timed gameplay runs at real time");
+        DeathPenalty.Install(Config);
         if (Config.Bind("Debug", "WorldShipSelfCheck", false, "Runs the join ticket pack and SHA-256 self check at start and logs the result.").Value) WorldShip.SelfCheck();
         if (Config.Bind("Debug", "GuestSpliceSelfCheck", false, "Runs the guest Globals splice self check at start and logs the result.").Value) GuestSplice.SelfCheck();
         if (Config.Bind("Debug", "DialogueProbeSelfCheck", false, "Resolves the DialogueLua probe targets at start and logs the result.").Value) CoopLog.Log.Info("coop: " + DialogueProbe.SelfCheck());
@@ -219,6 +220,7 @@ public class Plugin : BaseUnityPlugin
         if (Session.Register(RentSync.Channel, RentSync.Handle)) RentSync.Ready = TenementRentHooks.Ready;
         else CoopLog.Log.Error("coop: rent channel unavailable, rent stays with the host");
         if (!Session.Register(TimerScale.Channel, TimerScale.Handle)) CoopLog.Log.Error("channel " + TimerScale.Channel + " is owned by another mod, timer scaling is off");
+        if (!Session.Register(DeathPenalty.Channel, DeathPenalty.Handle)) CoopLog.Log.Error("channel " + DeathPenalty.Channel + " is owned by another mod, each player keeps their own death penalty");
         Events.SceneLoaded += scene =>
         {
             if (GuestSession.InHostWorld) TenementState.Resync();
@@ -382,6 +384,7 @@ public class Plugin : BaseUnityPlugin
             FrameProbe.Mark("PaySync.Tick");
             TimerScale.Tick(Time.unscaledTime);
             FrameProbe.Mark("TimerScale.Tick");
+            DeathPenalty.Tick(Time.unscaledTime);
             NpcSync.Tick();
             FrameProbe.Mark("NpcSync.Tick");
             LiquidSync.Tick();
@@ -550,6 +553,7 @@ public class Plugin : BaseUnityPlugin
             LocalDrops.Reset();
             TimeSpeed.Reset();
             TimerScale.Reset();
+            DeathPenalty.Reset();
         }
         wasInLobby = inLobby;
         BuildHost.Tick();
