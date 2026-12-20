@@ -1,4 +1,4 @@
-# Co-op prediction: instant presses and instant travel to empty areas
+# Co-op prediction: instant presses, live area copies and instant travel
 
 Date: 2026-12-19. Branch: `feature/coop-phases`. Status: design for review.
 
@@ -47,39 +47,74 @@ cannot be snapshotted), panels (`Keypad`, `SelectionButton`, `EditableSign`), `B
 
 **Authority side:** unchanged.
 
-## Part B: predicted travel to an empty area
+## Part B: live area copies, and instant travel
 
-**When:** a guest takes a door to scene S and all of these hold:
-nobody is in S (no peer and not the host, by `Session.AreaOf`); the guest's scene cache holds S; the host's announced
-hash for S equals the cached file's hash; the guest is not following, voting or mid-trip; fewer than 5 local trips in a
-row and less than 10 minutes since the last full ticket. Otherwise the ticket path is used, unchanged.
+Replaces the 12-19 "predicted travel to an empty area" design. Research: `2026-12-20-save-record-inventory.md`.
 
-**Host scene table.** The host keeps, per scene, the SHA-256 (first 16 hex chars) of the file `FreeRoam.NewestScene`
-would ship now. It is recomputed when a guest's copy is stored (`FreeRoamStore`) and after each host save, and sent as
-`SCN|scene=hash,...` (changed entries only) to every guest; the full table goes to a guest when it joins.
+**Idea.** Every player keeps a copy of every area's save file. Whoever runs an area (its authority) sends each saved
+object's record whenever it changes. Every other player patches their copy, so it's current before anyone walks in.
+A check against the authority catches anything that missed its message, before the load where possible and right
+after it otherwise.
 
-**Guest scene cache.** `<GuestSession.Folder>/coop/scenes/<scene>.scene` (at most 40 files, oldest dropped). It is filled from
-every ticket's scene file and every copy the guest ships to the host (`FreeRoam.ShipMine`). The hash is computed on
-write and checked again on read; a mismatch deletes the file.
+**Records, not files.** An area file is a list of per-object records keyed by GUID (see the inventory). The unit of
+sync is one record: `(area, GUID, canonical hash, JSON)`. The canonical form renumbers `$id`/`$ref` from 1 in order
+of appearance and copies in any object the record refers to outside itself, so the same object hashes the same in a
+live capture and in the game's own file.
 
-**Prefetch.** When the table says the host's hash differs from the cached one for an empty scene, the guest asks for
-it in the background (`SCNGET|scene`, one at a time, only while it is not travelling). The host answers with a
-background blob, respecting `BlobBudget.Room`.
+**Capture (the authority).** A record sweep over the loaded area's saved objects, capturing with the game's own save
+code (the right save step per class, per the inventory) inside a per-frame time budget:
 
-**Claim, hidden behind the fade.** At the door, the guest sends `CLAIM|S|entry|hash` and starts the loading fade at
-once. The host is the judge (`HolderOf`, presence, current hash): it answers `CLAIMOK|S` and records the guest as the
-area's holder, or `CLAIMNO|S|reason`. The guest only starts the load on `CLAIMOK`. On `CLAIMNO` or no answer within 2 s it
-sends the normal `GOTO` and continues exactly as today, already faded. So a wrong prediction costs at most 2 s, and
-two players can never both be granted the same empty area.
+- **Touched:** objects an existing sync just changed, or a player just used, are captured within a second.
+- **Hot:** classes that change on their own (trains, fuel tanks, crafting, growing, liquid tanks, storages with
+  spawn timers) are swept every few seconds.
+- **Cold:** everything else, in a slow background pass.
 
-**Local load.** The guest saves its own game into its slot (its globals are kept current by the live syncs), retargets
-the globals to S and the entry (`FreeRoamStore.Retarget`), writes the cached scene file into the slot, and runs the
-existing load routine without a ticket. On arrival it is S's authority, as after a ticket.
+A changed hash sends the record. Fields that only advance with time (measured first, see below) don't count as a
+change. On scene exit the authority sends anything still pending.
 
-**Not in scope:** predicted travel into an area someone is in. That area's live state lives on another machine and
-not all of it is synced, so a local copy could be wrong in ways nothing corrects. It keeps the ticket path.
+**Keep (everyone, the host too).** Records are queued per area and patched into the player's copy in batches on a
+background thread. That copy is `<GuestSession.Folder>/coop/areas/<area>.tnmt` on a guest, and the stored copy that
+`FreeRoamStore.NewestScene` picks on the host. Patching reuses the `GuestSplice`/`SpliceIds` id handling: new ids go
+above the file's highest, and records that point into a replaced record get their own copy first. Each copy keeps a
+manifest (GUID to hash) and 64 bucket digests. Batches carry the sender and a sequence number. A gap marks the area
+for a full check.
+
+**Check.** `RECSUM` sends an area's 64 bucket digests. The other side answers with the GUID-to-hash lists of the
+buckets that differ, and the asker fetches the records it lacks. It runs:
+
+1. in the background after joining, one area at a time, against the host's copies;
+2. at a door, behind the fade, against the area's authority (or the host's copy if the area is empty), so the copy
+   is patched **before** the load;
+3. right after a load into an area someone else runs, against that authority's live records. Corrections go through
+   the existing live syncs, or `SaveData.ApplyByGuid` for an allow-list of classes checked one by one. Other classes
+   are fixed in the file and come right on the next load. Every correction is counted and logged.
+
+**World file.** World-file records follow the same path with the host as their authority, except each player's own
+records (`GuestSplice.RemoveGuids` and `SeedGuids`), which are never mirrored.
+
+**Instant travel.**
+
+- **Empty area:** the guest claims it at the door (`CLAIM`, answered `CLAIMOK`/`CLAIMNO` by the host as the judge),
+  runs check 2 during the fade, and loads its own copy with the game's own save-then-load sequence. If the claim fails
+  or the host doesn't answer within 2 s, it falls back to `GOTO` and the ticket, already faded.
+- **Occupied area:** the same, except the authority stays where it is, and check 3 runs after the load. It sits behind
+  its own config switch, off until the logs show check 3 rarely corrects anything.
+
+**Measure first.** Before any of this is built, a census build logs per class: record count, capture cost, bytes,
+how often records change with nobody near, and which fields change. Its numbers set the sweep budget, the hot list
+and the time-advancing fields.
+
+**Safety rails.**
+
+- Every patch is written atomically (`.tmp` and a move). A copy that fails to parse is deleted and refetched.
+- The ticket path stays as the fallback for every trip.
+- `Travel/LiveCopies`, `Travel/InstantEmpty` and `Travel/InstantOccupied` switch each layer off without a build.
 
 ## Order and risk
 
-Part A ships first, on its own version. Part B ships after Part A is confirmed in game, behind a config switch
-`PredictTravel` (default on, off falls back fully to the ticket path) so a bad night can be fixed without a build.
+1. Part A (presses) ships on its own version.
+2. Census build. Play one evening, then read the numbers.
+3. Live copies and the checks, without any travel change. Check 3 also fixes drift after ordinary ticket loads, so
+   it's useful on its own and proves the copies are right.
+4. Instant travel into empty areas.
+5. Instant travel into occupied areas, once the correction counts from step 3 are near zero.
