@@ -17,9 +17,9 @@ using UnityEngine;
 public class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "obenseuer.coop";
-    public const string Version = "0.13.0";
+    public const string Version = "0.13.1";
     // Lobby/handshake version of this custom build: official upstream players are refused instead of joining with different code.
-    public const string LobbyVersion = "0.13.1-dtail.1";
+    public const string LobbyVersion = "0.13.1";
     public static Plugin Instance;
     private const float MovingDistance = 0.001f;
     private const float MirrorInterval = 0.1f;
