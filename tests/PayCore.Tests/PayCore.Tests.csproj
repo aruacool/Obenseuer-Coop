@@ -39,6 +39,7 @@
     <Compile Include="../../StoreWire.cs" />
     <Compile Include="../../LendWire.cs" />
     <Compile Include="../../LightDamper.cs" />
+    <Compile Include="../../PredictionBook.cs" />
     <Compile Include="../../RelayAllow.cs" />
     <Compile Include="../../BodyChoices.cs" />
     <Compile Include="../../PlantWire.cs" />
