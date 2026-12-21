@@ -16,6 +16,8 @@ using UnityEngine.SceneManagement;
 // record changes with nobody near and with a player near, and which top-level fields change. As a save starts, 200
 // random objects are captured, and once the save is written their hashes are compared with the file's. Output:
 // BepInEx/coop-census/<area>.csv after every full pass, and "census:" log lines.
+// NOT RUN since 0.13.3: some of the game's save steps change live objects (new ids for dropped items and furniture,
+// entries dropped from lists), so capturing them during play is not safe. Do not call Install or Tick again.
 internal static class RecordCensus
 {
     private const double BudgetMs = 1.0;

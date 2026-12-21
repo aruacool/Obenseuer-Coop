@@ -112,7 +112,6 @@ These are in `BepInEx\config\obenseuer.coop.cfg`.
 | `[General] ClockSmoothSeconds` | 2 | Guests only: how quickly a smaller clock drift is smoothed out. |
 | `[Debug] Enabled` | true | Writes co-op details to the log. |
 | `[Debug] ToggleKey` | F10 | Turns the debug lines on and off in game. |
-| `[Debug] RecordCensus` | true (test builds) | Measures every saved object of the area you run and writes `BepInEx\coop-census\<area>.csv`. Turn it off if it costs frames. |
 
 The log is in `BepInEx\logs\obenseuer.coop.log`. If something goes wrong, please send it from every player.
 
